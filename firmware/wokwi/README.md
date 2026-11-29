@@ -41,8 +41,8 @@ Change `PULSES_PER_REVOLUTION` in `src/config.h` when the simulated or physical 
 ## FastAPI URL and networking
 
 Wokwi cannot use `localhost` to reach a FastAPI process on the development machine.
-The verified local transport is the private Wokwi IoT Gateway and the special
-host name in `src/config.h`:
+The verified local transport is the **bundled private gateway in the Wokwi VS
+Code extension**, using the special host name in `src/config.h`:
 
 ```cpp
 #define API_BASE_URL "http://host.wokwi.internal:9000"
@@ -92,10 +92,15 @@ not physical-failure ground truth or training data.
 1. Start the canonical local gateway from `deploy/gateway` with its existing,
    untracked `.env`. It must listen on port 9000 and return `200` from
    `http://127.0.0.1:9000/health`.
-2. Start `wokwigw` and confirm it listens on port 9011.
+2. Open this directory in VS Code and use the installed Wokwi extension. The
+   verified workflow uses its bundled private gateway; `wokwi.toml` must not
+   contain an external `[net] gateway = "ws://localhost:9011"` override. No
+   standalone `wokwigw.exe`, port 9011 listener, or second gateway terminal is
+   required. Windows Smart App Control can remain enabled.
 3. Build from this directory with the gateway token supplied only through the
    process environment. Do not put the token in `platformio.ini`, source files,
-   Wokwi settings, or Git:
+   Wokwi settings, or Git. Skip this step when the existing firmware artifacts
+   already contain the current token:
 
    ```powershell
    $env:GATEWAY_TOKEN = '<existing private gateway token>'
@@ -103,16 +108,25 @@ not physical-failure ground truth or training data.
    Remove-Item Env:GATEWAY_TOKEN
    ```
 
-4. Confirm `wokwi.toml` points at the newly generated `.pio/build/.../firmware.bin`
+4. Confirm `wokwi.toml` points at the current `.pio/build/.../firmware.bin`
    and `.elf` artifacts.
 5. In VS Code, open this folder and run **Wokwi: Start Simulator** from the
-   Command Palette. Keep the Simulator tab visible. Do not use `wokwi-cli` for
-   host forwarding: the VS Code simulator attaches to the local private gateway.
+   Command Palette. Keep the Simulator tab visible. The extension provides the
+   private-network path to `host.wokwi.internal:9000`; do not use `wokwi-cli`
+   for host forwarding.
 6. Confirm serial output shows gateway authentication configured, NTP UTC time,
    `Heartbeat HTTP Status: 200`, and telemetry `HTTP Status: 201`.
 7. For a bounded demonstration, stop the simulator after three minutes and
    verify WOKWI readings in Legacy Organization / TEST-001 before leaving it
    running continuously.
+
+### Optional standalone gateway
+
+`wokwigw` remains an optional alternative for environments that require an
+explicit external Wokwi gateway and permit the official executable to run. That
+mode requires restoring the external `[net] gateway = "ws://localhost:9011"`
+configuration and a listener on port 9011. It is not required for the verified
+VS Code bundled-gateway workflow.
 
 Wokwi Wi-Fi is configured as:
 
