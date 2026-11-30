@@ -8,15 +8,18 @@ Phase 3 policy
   organization from the registered machine; the model itself is platform-wide.
 * ``POST /api/predictions/analyze`` keeps the device API-key gate, requires a
   registered device, and derives the organization from that device.
-* ``POST /api/train-model`` and ``GET /api/model-evaluation`` are operator-only.
+* ``GET /api/model-evaluation`` is available to authenticated organization
+  members and evaluates only their organization's stored feedback.
+* ``POST /api/train-model`` remains fail-closed until platform-level
+  authorization is designed; organization roles do not authorize global model
+  training.
 
-Training-data policy (explicit)
+Model governance policy (explicit)
 -------------------------------
-PredictIQ runs ONE platform-global model, not a per-organization model. Training
-is an operator-only governance action and intentionally uses curated feedback
-from all organizations; therefore no organization-specific model is ever built
-from mixed tenants, and no tenant can trigger or influence another tenant's
-model. Per-organization models would require a separate approved design.
+PredictIQ currently runs ONE platform-global model. Existing Supabase roles are
+organization-scoped and do not authorize a platform-wide training action.
+Therefore that action is explicitly unavailable rather than delegated to an
+organization administrator.
 """
 
 import hashlib
@@ -28,15 +31,14 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
-from backend.app.core.auth import require_api_key, require_operator_session
+from backend.app.core.auth import require_api_key
+from backend.app.core.supabase_auth import AuthenticatedUser, require_supabase_user
 from backend.app.core.tenant import OrganizationContext, require_org_member
 from backend.app.db.database import get_db
 from backend.app.db.models import Device, Machine, Prediction, SensorReading
 from backend.app.schemas.sensor import (
     ModelEvaluationResponse,
     ModelStatusResponse,
-    ModelTrainRequest,
-    ModelTrainResponse,
     PredictionAnalyzeRequest,
     PredictionAnalyzeResponse,
     PredictionInput,
@@ -92,67 +94,35 @@ def get_ai_model_status(ctx: OrganizationContext = Depends(require_org_member)) 
 
 
 @router.get("/model-evaluation", response_model=ModelEvaluationResponse,
-            summary="Platform model evaluation (operator only)")
+            summary="Evaluate prediction outcomes in the caller's organization")
 def get_model_evaluation(
-    _operator: None = Depends(require_operator_session),
+    ctx: OrganizationContext = Depends(require_org_member),
     db: Session = Depends(get_db),
 ) -> ModelEvaluationResponse:
-    """Honest prototype-vs-reality evaluation from all stored ground truth.
-
-    Operator-only: the training pool spans organizations, so it must not be
-    exposed to a tenant user.
-    """
+    """Return evaluation metrics derived only from this organization's records."""
     from backend.app.services.model_evaluation import build_evaluation
 
-    report = build_evaluation(db)
+    report = build_evaluation(db, ctx.organization_id)
     payload = dict(report)
     payload.pop("samples", None)
     return ModelEvaluationResponse(**payload)
 
 
-@router.post("/train-model", response_model=ModelTrainResponse,
-             dependencies=[Depends(require_operator_session)],
-             summary="Train the platform model (operator only)")
-def train_governed_ml_model(payload: ModelTrainRequest, db: Session = Depends(get_db)) -> ModelTrainResponse:
-    """Operator-only governed training on curated technician labels (ADR-005).
-
-    Feed stock is platform-wide by design (see module docstring): this endpoint
-    never builds a per-organization model from mixed tenants.
-    """
-    from backend.app.services.model_evaluation import build_evaluation
-    from ml.train import train_governed_model
-
-    report = build_evaluation(db)
-    result = train_governed_model(
-        report["samples"],
-        dataset_version=payload.dataset_version,
-        test_size=payload.test_size,
-        random_state=payload.random_state,
-    )
-    if not result.get("success"):
-        return ModelTrainResponse(
-            success=False,
-            refusal=result.get("refusal"),
-            message=result.get("message", "Training refused."),
-            dataset_version=payload.dataset_version,
-            dataset_size=result.get("labeled_count", report["labeled_count"]),
-            labeled_count=result.get("labeled_count", report["labeled_count"]),
-            positive_count=result.get("positive_count", report["positive_count"]),
-            negative_count=result.get("negative_count", report["negative_count"]),
-        )
-    return ModelTrainResponse(
-        success=True,
-        message=f"Governed model {result['model_version']} trained on curated ground truth.",
-        model_version=result.get("model_version"),
-        dataset_version=result.get("dataset_version"),
-        metrics=result.get("metrics"),
-        dataset_size=result.get("dataset_size"),
-        train_dataset_size=result.get("train_dataset_size"),
-        evaluation_dataset_size=result.get("evaluation_dataset_size"),
-        labeled_count=result.get("dataset_size"),
-        positive_count=result.get("metadata", {}).get("label_positive"),
-        negative_count=result.get("metadata", {}).get("label_negative"),
-        metadata=result.get("metadata"),
+@router.post(
+    "/train-model",
+    status_code=status.HTTP_403_FORBIDDEN,
+    summary="Unavailable until platform-level authorization is implemented",
+)
+def deny_platform_model_training(
+    _user: AuthenticatedUser = Depends(require_supabase_user),
+) -> None:
+    """Fail closed: organization membership cannot authorize global training."""
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=(
+            "Platform-level authorization is required to train the global model; "
+            "this action is currently unavailable."
+        ),
     )
 
 

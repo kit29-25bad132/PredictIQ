@@ -319,7 +319,7 @@ const DemoWorkbench: React.FC<DemoWorkbenchProps> = ({
           {activeTab === 'feedback' && (
             <DemoFeaturePreview
               title="Feedback & Ground Truth"
-              description="Technician feedback records and submissions are available only to authenticated operators. Sign in to record ground truth."
+              description="Technician feedback records and submissions are available only to signed-in workspace users. Sign in to record ground truth."
               onSignIn={onSignIn}
             />
           )}

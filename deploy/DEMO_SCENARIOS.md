@@ -621,10 +621,13 @@ curl http://localhost:8000/api/feedback/1 | python -m json.tool
 
 #### Step 4: Check Prediction-vs-Reality Evaluation
 ```bash
-curl http://localhost:8000/api/model-evaluation
+curl -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" \
+  -H "X-Organization-Id: ${ORGANIZATION_ID}" \
+  http://localhost:8000/api/model-evaluation
 ```
 
 **Expected Result:**
+- Metrics include only feedback belonging to the selected, authorized organization
 - `evaluated: true` (if prediction_correct verdict exists)
 - `correct_count: 1`
 - `incorrect_count: 0`
@@ -644,7 +647,7 @@ curl http://localhost:8000/api/model-evaluation
   - All 15+ fields populated
   - Links to prediction, alert, maintenance
   - prediction_correct stored
-- Ground truth available for future ML training
+- Ground truth available for organization-scoped evaluation; platform-wide training remains disabled pending platform authorization
 - Evaluation reflects the new verdict
 
 ### Expected Frontend State After Scenario
@@ -670,8 +673,10 @@ assert f['actual_fault'] == 'Bearing spalling'
 print('Feedback record verified')
 "
 
-# Verify evaluation reflects ground truth
-curl http://localhost:8000/api/model-evaluation | python -c "
+# Verify evaluation reflects ground truth (with the active user's Supabase token and organization ID)
+curl -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" \
+  -H "X-Organization-Id: ${ORGANIZATION_ID}" \
+  http://localhost:8000/api/model-evaluation | python -c "
 import sys, json
 eval_data = json.load(sys.stdin)
 assert eval_data['ground_truth_count'] >= 1

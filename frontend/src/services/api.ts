@@ -5,7 +5,7 @@
  * Two request paths, strictly separated transports:
  *   - fetchJson:         user requests. Attaches the Supabase access token
  *                        (Authorization: Bearer) except for public endpoints
- *                        (/health, /ready, /auth/*).
+ *                        (/health, /ready).
  *   - device auth:       X-API-Key is never present in browser code.
  *
  * Token lifecycle: the provider/refresh handlers are injected once by
@@ -53,7 +53,7 @@ export interface OrganizationSummary {
 }
 
 /** Endpoints that must never carry a user token. */
-const PUBLIC_ENDPOINTS = ['/health', '/ready', '/auth/'];
+const PUBLIC_ENDPOINTS = ['/health', '/ready'];
 
 /**
  * True when the backend denied access because the authenticated user has no
@@ -190,7 +190,8 @@ class PredictIQApiService {
     const url = `${this.baseUrl}${endpoint}`;
     const attachToken = this.shouldAttachUserToken(endpoint);
     try {
-      const res = await this.fetchWithAuthRetry(url, options ?? {}, attachToken);
+      const requestOptions = options ?? {};
+      const res = await this.fetchWithAuthRetry(url, requestOptions, attachToken);
 
       if (!res.ok) {
         const error = await this.toApiError(res);
@@ -208,7 +209,8 @@ class PredictIQApiService {
       return await res.json();
     } catch (err: any) {
       if (err instanceof ApiError) throw err;
-      // Network-level failure only (DNS, CORS, offline, abort).
+      if (err instanceof Error && err.name === 'AbortError') throw err;
+      // Network-level failure only (DNS, CORS, offline).
       this.isOnline = false;
       console.warn(`[Predict IQ API] Request failed for ${url}:`, err.message || err);
       throw err;
@@ -311,13 +313,12 @@ class PredictIQApiService {
     }
   }
 
-  public async getModelStatus(): Promise<ModelStatus> {
-    return this.fetchJson<ModelStatus>('/model-status');
+  public async getModelStatus(signal?: AbortSignal): Promise<ModelStatus> {
+    return this.fetchJson<ModelStatus>('/model-status', { signal });
   }
 
-  public async getModelEvaluation(): Promise<ModelEvaluation> {
-    // Expected operator-only denial must not invalidate a valid tenant session.
-    return this.fetchJson<ModelEvaluation>('/model-evaluation', undefined, false);
+  public async getModelEvaluation(signal?: AbortSignal): Promise<ModelEvaluation> {
+    return this.fetchJson<ModelEvaluation>('/model-evaluation', { signal });
   }
 
   // =========================================================================
@@ -389,8 +390,8 @@ class PredictIQApiService {
   // =========================================================================
   // 5. PREDICTIONS (TRANSPARENT STATUS / REAL AI PREDICTIONS)
   // =========================================================================
-  public async getPrediction(machineId: string): Promise<Prediction> {
-    return this.fetchJson<Prediction>(`/machines/${encodeURIComponent(machineId)}/prediction`);
+  public async getPrediction(machineId: string, signal?: AbortSignal): Promise<Prediction> {
+    return this.fetchJson<Prediction>(`/machines/${encodeURIComponent(machineId)}/prediction`, { signal });
   }
 
   // =========================================================================

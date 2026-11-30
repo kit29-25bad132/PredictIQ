@@ -142,7 +142,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ onNavigatePath, onSucces
       <p className="mt-5 flex items-start gap-2 text-[11px] leading-relaxed text-slate-500">
         <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
         <span>
-          Sessions are managed by Supabase. Device and operator credentials are never accepted here, and
+          Sessions are managed by Supabase. Device credentials are never accepted here, and
           the backend independently verifies every request.
         </span>
       </p>

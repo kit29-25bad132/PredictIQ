@@ -9,8 +9,8 @@ membership, or any write path.
 
 Security model
 --------------
-* No Supabase JWT, operator cookie, or device API key is required - and none is
-  consulted. These routes never call ``require_org_member`` or relax it.
+* No human-user JWT or device API key is required - and neither is consulted.
+  These routes never call ``require_org_member`` or relax it.
 * The tenant is resolved from the fixed demo organization (UUID + slug). No
   organization identifier is accepted from the caller; supplying one is a 400.
 * Every machine is validated against the demo dataset; unknown and

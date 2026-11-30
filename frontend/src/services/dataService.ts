@@ -26,9 +26,9 @@ export interface FleetDataService {
   getFleetStats(): Promise<FleetStats>;
   getDataStatus(): Promise<DataCollectionStatus>;
   getAIModelStatus(): Promise<AIModelStatus>;
-  getModelStatus(): Promise<ModelStatus>;
-  /** Operator-only on the authenticated API; absent from the demo service. */
-  getModelEvaluation?(): Promise<ModelEvaluation>;
+  getModelStatus(signal?: AbortSignal): Promise<ModelStatus>;
+  /** Organization-scoped evaluation on the authenticated API; absent from demo. */
+  getModelEvaluation?(signal?: AbortSignal): Promise<ModelEvaluation>;
 
   getSensorHistory(machineId: string, limit?: number): Promise<SensorReading[]>;
   getSensorData(
@@ -39,7 +39,7 @@ export interface FleetDataService {
   ): Promise<SensorReading[]>;
   getLatestSensorData(machineId: string): Promise<SensorReading>;
 
-  getPrediction(machineId: string): Promise<Prediction>;
+  getPrediction(machineId: string, signal?: AbortSignal): Promise<Prediction>;
   getPredictions(machineId?: string): Promise<Prediction[]>;
 
   getMaintenance(machineId?: string): Promise<MaintenanceRecord[]>;

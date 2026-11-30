@@ -11,6 +11,7 @@ Company B's identifiers.
 """
 
 from datetime import datetime, timedelta, timezone
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,6 +24,7 @@ from backend.app.core.config import get_settings
 from backend.app.db.database import Base, get_db
 from backend.app.db.models import (
     Alert,
+    FeedbackRecord,
     MaintenanceRecord,
     Prediction,
 )
@@ -41,8 +43,6 @@ from backend.tests.tenant_utils import (
 )
 
 DEVICE_KEY = "isolation-device-key"
-OPERATOR_PASSWORD = "isolation-operator-password"
-OPERATOR_SECRET = "isolation-operator-secret"
 
 NOW = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -51,8 +51,6 @@ NOW = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
 def env(monkeypatch):
     install_auth(monkeypatch)
     get_settings().device_api_key = DEVICE_KEY
-    get_settings().operator_password = OPERATOR_PASSWORD
-    get_settings().operator_session_secret = OPERATOR_SECRET
     auth_module._WARNED_UNCONFIGURED = False
 
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
@@ -120,8 +118,6 @@ def env(monkeypatch):
         yield {"client": TestClient(app), "factory": factory, **ids}
     finally:
         get_settings().device_api_key = ""
-        get_settings().operator_password = ""
-        get_settings().operator_session_secret = ""
         auth_module._WARNED_UNCONFIGURED = False
         app.dependency_overrides.pop(get_db, None)
 
@@ -523,72 +519,70 @@ class TestDeviceIsolation:
 
 
 # ============================================================================
-# 6. Operator compatibility (platform, cross-organization, independent)
+# 6. Supabase model access stays organization-scoped
 # ============================================================================
-class TestOperatorCompatibility:
-    def _login(self, env):
-        response = env["client"].post("/api/auth/login", json={"password": OPERATOR_PASSWORD})
-        assert response.status_code == 200, response.text
+class TestSupabaseModelAccess:
+    def test_model_evaluation_requires_a_supabase_identity(self, env):
+        response = env["client"].get("/api/model-evaluation")
+        assert response.status_code == 401
 
-    def test_operator_requires_an_explicit_organization_for_machine_creation(self, env):
-        self._login(env)
-        response = env["client"].post(
-            "/api/operator/machines",
-            json={"machine_id": "M-OP", "name": "Operator machine", "type": "Pump", "location": "Bay"},
-        )
-        assert response.status_code == 400
-        named = env["client"].post(
-            "/api/operator/machines",
-            json={"machine_id": "M-OP", "name": "Operator machine", "type": "Pump", "location": "Bay"},
-            headers={"X-Organization-Id": env["org_b"]},
-        )
-        assert named.status_code == 201, named.text
-
-    def test_operator_can_write_across_organizations(self, env):
-        self._login(env)
+    def test_model_evaluation_is_scoped_to_the_verified_organization(self, env):
         client = env["client"]
-        assert (
-            client.post(
-                "/api/operator/maintenance",
-                json={
-                    "machine_id": "M-A",
-                    "component": "Bearing",
-                    "issue_description": "Operator note",
-                    "maintenance_action": "Inspect",
-                    "technician": "Operator",
-                },
-            ).status_code
-            == 201
+        feedback_a = _feedback_body(
+            "M-A",
+            prediction_id=env["prediction_a"],
+            prediction_correct=True,
         )
-        assert (
-            client.post(
-                "/api/operator/feedback", json=_feedback_body("M-B")
-            ).status_code
-            == 201
+        feedback_b = _feedback_body(
+            "M-B",
+            prediction_id=env["prediction_b"],
+            prediction_correct=False,
         )
-        assert client.post(f"/api/operator/alerts/{env['alert_a']}/acknowledge").status_code == 200
+        assert client.post(
+            "/api/feedback", json=feedback_a, headers=auth_headers(USER_A, env["org_a"])
+        ).status_code == 201
+        assert client.post(
+            "/api/feedback", json=feedback_b, headers=auth_headers(USER_B, env["org_b"])
+        ).status_code == 201
+        with env["factory"]() as db:
+            db.add(
+                FeedbackRecord(
+                    organization_id=UUID(env["org_a"]),
+                    machine_id="M-B",
+                    prediction_id=env["prediction_b"],
+                    observed_condition="inconsistent legacy relation",
+                    severity="Warning",
+                    outcome="Confirmed",
+                )
+            )
+            db.commit()
 
-    def test_operator_session_is_not_a_user_identity(self, env):
-        self._login(env)
-        # The operator cookie does not grant organization-user access.
-        assert env["client"].get("/api/machines").status_code == 401
-        assert env["client"].get("/api/me").status_code == 401
+        evaluation_a = client.get(
+            "/api/model-evaluation", headers=auth_headers(USER_A, env["org_a"])
+        )
+        evaluation_b = client.get(
+            "/api/model-evaluation", headers=auth_headers(USER_B, env["org_b"])
+        )
+        assert evaluation_a.status_code == evaluation_b.status_code == 200
+        assert evaluation_a.json()["ground_truth_count"] == 1
+        assert evaluation_a.json()["correct_count"] == 1
+        assert evaluation_b.json()["ground_truth_count"] == 1
+        assert evaluation_b.json()["correct_count"] == 0
 
-    def test_supabase_user_can_never_train_or_read_evaluation(self, env):
-        # The operator gate is configured by the fixture but no session exists,
-        # so a tenant user token must still be refused with 401 (not 503).
-        headers = auth_headers(USER_A, env["org_a"])
-        assert env["client"].post("/api/train-model", json={}, headers=headers).status_code == 401
-        assert env["client"].get("/api/model-evaluation", headers=headers).status_code == 401
-
-    def test_operator_can_train_and_read_evaluation(self, env):
-        self._login(env)
+    def test_organization_roles_cannot_authorize_platform_training(self, env):
         client = env["client"]
-        evaluation = client.get("/api/model-evaluation")
-        assert evaluation.status_code == 200
-        training = client.post("/api/train-model", json={})
-        assert training.status_code == 200
-        assert training.json()["success"] is False  # refuses honestly on thin data
+        assert client.post("/api/train-model", json={}).status_code == 401
+        response = client.post(
+            "/api/train-model", json={}, headers=auth_headers(USER_A, env["org_a"])
+        )
+        assert response.status_code == 403
+        assert "Platform-level authorization" in response.json()["detail"]
+
+    def test_legacy_operator_routes_are_removed(self, env):
+        client = env["client"]
+        assert client.post("/api/auth/login", json={"password": "unused"}).status_code == 404
+        assert client.get("/api/auth/session").status_code == 404
+        assert client.post("/api/operator/machines", json={}).status_code == 404
 
 
 # ============================================================================

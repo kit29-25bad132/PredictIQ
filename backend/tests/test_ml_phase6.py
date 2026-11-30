@@ -18,11 +18,17 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from backend.app.core.config import get_settings
 from backend.app.db.database import Base, get_db
 from backend.app.db.models import Machine, Organization, Prediction
 from backend.app.main import app
-from backend.tests.tenant_utils import USER_A, auth_headers, install_auth, seed_membership, seed_organization
+from backend.tests.tenant_utils import (
+    USER_A,
+    auth_headers,
+    install_auth,
+    make_token,
+    seed_membership,
+    seed_organization,
+)
 from ml.train import (
     GOVERNANCE_FIELDS,
     MIN_LABELED_SAMPLES,
@@ -183,14 +189,6 @@ def _client(factory, monkeypatch):
     return TestClient(app)
 
 
-def _login_operator(client) -> None:
-    """Establish a real operator session for the platform endpoints."""
-    get_settings().operator_password = "ml-operator-password"
-    get_settings().operator_session_secret = "ml-operator-secret"
-    response = client.post("/api/auth/login", json={"password": "ml-operator-password"})
-    assert response.status_code == 200, response.text
-
-
 def _org_headers(factory) -> dict:
     with factory() as db:
         org = _ensure_org(db)
@@ -206,9 +204,11 @@ def test_feedback_to_evaluation_linkage_and_insufficient_state(monkeypatch):
         prediction_ids = _seed_feedback_machine(db)
     client = _client(factory, monkeypatch)
     headers = _org_headers(factory)
-    _login_operator(client)
     try:
-        empty = client.get("/api/model-evaluation").json()
+        assert client.get("/api/model-evaluation").status_code == 401
+        empty_response = client.get("/api/model-evaluation", headers=headers)
+        assert empty_response.status_code == 200
+        empty = empty_response.json()
         assert empty["evaluated"] is False
         assert empty["prototype_accuracy"] is None
         assert empty["ground_truth_count"] == 0
@@ -220,28 +220,28 @@ def test_feedback_to_evaluation_linkage_and_insufficient_state(monkeypatch):
         ]
         for payload in payloads:
             assert client.post("/api/feedback", json=payload, headers=headers).status_code == 201
-        evaluation = client.get("/api/model-evaluation").json()
+        evaluation_response = client.get("/api/model-evaluation", headers=headers)
+        assert evaluation_response.status_code == 200
+        evaluation = evaluation_response.json()
         assert evaluation["ground_truth_count"] == 2
         assert evaluation["evaluated"] is True
         assert evaluation["correct_count"] == 1
         assert evaluation["prototype_accuracy"] == 0.5
         assert evaluation["labeled_count"] == 2
         assert evaluation["model_status"]["source"] == "prototype"
-        refused = client.post("/api/train-model", json={}).json()
-        assert refused["success"] is False
-        assert refused["refusal"] == "insufficient_labeled_data"
+        training = client.post("/api/train-model", json={}, headers=headers)
+        assert training.status_code == 403
+        assert "Platform-level authorization" in training.json()["detail"]
         # Model status is organization-scoped, so it needs a user context.
         status = client.get("/api/model-status", headers=headers).json()
         assert status["trained"] is False
         assert status["source"] == "prototype"
         assert "confidence" not in status and "remaining_life_days" not in status
     finally:
-        get_settings().operator_password = ""
-        get_settings().operator_session_secret = ""
         app.dependency_overrides.pop(get_db, None)
 
 
-def test_train_model_reports_refusal_without_artifacts(tmp_path, monkeypatch):
+def test_train_model_is_disabled_for_org_users_without_artifacts(tmp_path, monkeypatch):
     monkeypatch.setenv("PREDICTIQ_MODEL_DIR", str(tmp_path))
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
@@ -249,20 +249,19 @@ def test_train_model_reports_refusal_without_artifacts(tmp_path, monkeypatch):
     with factory() as db:
         _seed_feedback_machine(db, "M-THIN")
     client = _client(factory, monkeypatch)
-    _login_operator(client)
+    headers = _org_headers(factory)
     try:
-        body = client.post("/api/train-model", json={"dataset_version": "feedback-thin"}).json()
-        assert body["success"] is False
-        assert body["refusal"] == "insufficient_labeled_data"
+        response = client.post(
+            "/api/train-model", json={"dataset_version": "feedback-thin"}, headers=headers
+        )
+        assert response.status_code == 403
         assert list(tmp_path.iterdir()) == []
     finally:
-        get_settings().operator_password = ""
-        get_settings().operator_session_secret = ""
         app.dependency_overrides.pop(get_db, None)
 
 
-def test_train_model_requires_operator_session(monkeypatch):
-    """Tenant users must never be able to trigger platform model training."""
+def test_train_model_requires_supabase_then_denies_org_owner(monkeypatch):
+    """Global model training remains disabled without a platform authorization role."""
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
@@ -270,15 +269,33 @@ def test_train_model_requires_operator_session(monkeypatch):
         _seed_feedback_machine(db)
     client = _client(factory, monkeypatch)
     headers = _org_headers(factory)
-    # Configure the operator gate (but never log in) so the denial is 401, not 503.
-    get_settings().operator_password = "ml-operator-password"
-    get_settings().operator_session_secret = "ml-operator-secret"
     try:
-        assert client.post("/api/train-model", json={}, headers=headers).status_code == 401
-        assert client.get("/api/model-evaluation", headers=headers).status_code == 401
+        assert client.post("/api/train-model", json={}).status_code == 401
+        assert client.post("/api/train-model", json={}, headers=headers).status_code == 403
+        assert client.get("/api/model-evaluation").status_code == 401
+        assert client.get("/api/model-evaluation", headers=headers).status_code == 200
     finally:
-        get_settings().operator_password = ""
-        get_settings().operator_session_secret = ""
+        app.dependency_overrides.pop(get_db, None)
+
+
+def test_model_evaluation_rejects_missing_invalid_and_expired_tokens(monkeypatch):
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    client = _client(factory, monkeypatch)
+    headers = _org_headers(factory)
+    expired_headers = {
+        "Authorization": f"Bearer {make_token(exp=int(datetime.now(timezone.utc).timestamp()) - 60)}",
+        "X-Organization-Id": headers["X-Organization-Id"],
+    }
+    try:
+        assert client.get("/api/model-evaluation").status_code == 401
+        assert client.get(
+            "/api/model-evaluation",
+            headers={"Authorization": "Bearer malformed", "X-Organization-Id": headers["X-Organization-Id"]},
+        ).status_code == 401
+        assert client.get("/api/model-evaluation", headers=expired_headers).status_code == 401
+    finally:
         app.dependency_overrides.pop(get_db, None)
 
 

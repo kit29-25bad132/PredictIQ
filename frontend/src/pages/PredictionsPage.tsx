@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Machine, Prediction, ContributingFactor, FeedbackContext, ModelEvaluation, ModelStatus } from '../types';
 import ShapAttributionBar from '../components/ShapAttributionBar';
 import api from '../services/api';
@@ -51,9 +51,16 @@ export const PredictionsPage: React.FC<PredictionsPageProps> = ({
   const [activePrediction, setActivePrediction] = useState<Prediction | null>(null);
   const [modelStatus, setModelStatus] = useState<ModelStatus | null>(null);
   const [modelEvaluation, setModelEvaluation] = useState<ModelEvaluation | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isInitialLoading, setIsInitialLoading] = useState<boolean>(true);
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitFeedback, setSubmitFeedback] = useState<string | null>(null);
+  const [evaluationError, setEvaluationError] = useState<string | null>(null);
+  const [predictionError, setPredictionError] = useState<string | null>(null);
+  const [modelStatusError, setModelStatusError] = useState<string | null>(null);
+  const activeRequest = useRef<AbortController | null>(null);
+  const requestGeneration = useRef(0);
+  const previousMachineId = useRef(selectedMachineId);
 
   // Authenticated manual measurement inputs; never represented as hardware data.
   const [manualTemp, setManualTemp] = useState<number>(68.5);
@@ -63,41 +70,79 @@ export const PredictionsPage: React.FC<PredictionsPageProps> = ({
 
   const activeMachine = machines.find((m) => m.machine_id === selectedMachineId) || machines[0];
 
-  const fetchStatusAndPrediction = async (id: string) => {
-    setIsLoading(true);
-    try {
-      // Model evaluation is an operator-only, cross-organization report; the
-      // demo service deliberately does not expose it and never fabricates one.
-      const evaluationPromise = dataService.getModelEvaluation
-        ? dataService.getModelEvaluation().catch(() => null)
-        : Promise.resolve(null);
+  const fetchStatusAndPrediction = useCallback(async (id: string) => {
+    if (activeRequest.current && !activeRequest.current.signal.aborted) return;
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    const generation = ++requestGeneration.current;
+    const isCurrent = () => generation === requestGeneration.current && !controller.signal.aborted;
+    const errorMessage = (error: unknown) =>
+      error instanceof Error ? error.message : 'The request could not be completed.';
 
-      const [predRes, statusRes, evalRes] = await Promise.all([
-        dataService.getPrediction(id).catch(() => null),
-        dataService.getModelStatus().catch(() => null),
-        evaluationPromise,
-      ]);
-      setActivePrediction(predRes);
-      setModelStatus(statusRes);
-      setModelEvaluation(evalRes);
-    } catch (err) {
-      console.warn('Failed to fetch prediction state:', err);
+    setIsRefreshing(true);
+
+    const predictionRequest = dataService.getPrediction(id, controller.signal)
+      .then((prediction) => {
+        if (!isCurrent()) return;
+        setActivePrediction(prediction);
+        setPredictionError(null);
+      })
+      .catch((error: unknown) => {
+        if (isCurrent()) setPredictionError(errorMessage(error));
+      });
+
+    const modelStatusRequest = dataService.getModelStatus(controller.signal)
+      .then((status) => {
+        if (!isCurrent()) return;
+        setModelStatus(status);
+        setModelStatusError(null);
+      })
+      .catch((error: unknown) => {
+        if (isCurrent()) setModelStatusError(errorMessage(error));
+      });
+
+    const evaluationRequest = dataService.getModelEvaluation
+      ? dataService.getModelEvaluation(controller.signal)
+          .then((evaluation) => {
+            if (!isCurrent()) return;
+            setModelEvaluation(evaluation);
+            setEvaluationError(null);
+          })
+          .catch((error: unknown) => {
+            if (isCurrent()) setEvaluationError(errorMessage(error));
+          })
+      : Promise.resolve();
+
+    try {
+      await Promise.all([predictionRequest, modelStatusRequest, evaluationRequest]);
     } finally {
-      setIsLoading(false);
+      if (activeRequest.current === controller) {
+        activeRequest.current = null;
+      }
+      if (isCurrent()) {
+        setIsInitialLoading(false);
+        setIsRefreshing(false);
+      }
     }
-  };
+  }, [dataService]);
 
   useEffect(() => {
     if (selectedMachineId) {
-      fetchStatusAndPrediction(selectedMachineId);
+      if (previousMachineId.current !== selectedMachineId) {
+        setActivePrediction(null);
+        setPredictionError(null);
+        previousMachineId.current = selectedMachineId;
+      }
       if (activeMachine?.latest_reading) {
         setManualTemp(activeMachine.latest_reading.temperature);
         setManualVib(activeMachine.latest_reading.vibration);
         setManualCurrent(activeMachine.latest_reading.current);
         setManualRpm(activeMachine.latest_reading.rpm);
       }
+      void fetchStatusAndPrediction(selectedMachineId);
     }
-  }, [selectedMachineId]);
+    return () => activeRequest.current?.abort();
+  }, [selectedMachineId, fetchStatusAndPrediction]);
 
   const handleSaveMeasurement = async () => {
     setIsSubmitting(true);
@@ -111,6 +156,7 @@ export const PredictionsPage: React.FC<PredictionsPageProps> = ({
         rpm: manualRpm,
       });
       setSubmitFeedback(`Successfully stored manual measurement into PostgreSQL (Reading ID: ${res.id})`);
+      activeRequest.current?.abort();
       fetchStatusAndPrediction(selectedMachineId);
     } catch (err: any) {
       setSubmitFeedback(`Error saving measurement: ${err.message || err}`);
@@ -153,10 +199,11 @@ export const PredictionsPage: React.FC<PredictionsPageProps> = ({
           </select>
 
           <button
-            onClick={() => fetchStatusAndPrediction(selectedMachineId)}
+            disabled={isRefreshing}
+            onClick={() => void fetchStatusAndPrediction(selectedMachineId)}
             className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-300 hover:text-white"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
         </div>
@@ -310,15 +357,52 @@ export const PredictionsPage: React.FC<PredictionsPageProps> = ({
               <p className="mt-1 leading-relaxed text-slate-400">
                 {modelStatus?.message || 'Deterministic prototype estimates are active; validated ML waits for curated ground truth.'}
               </p>
-              {modelEvaluation && (
-                <p className="mt-1 font-mono text-[11px] text-slate-500">
-                  Ground truth: {modelEvaluation.ground_truth_count} record(s) • linked verdicts: {modelEvaluation.evaluated_count} • curated labels: {modelEvaluation.labeled_count} (faults {modelEvaluation.positive_count}, non-faults {modelEvaluation.negative_count})
+              {isInitialLoading && !modelStatus && (
+                <p className="mt-1 text-[11px] text-slate-500">Loading model readiness…</p>
+              )}
+              {modelStatusError && (
+                <p className="mt-1 text-[11px] text-rose-300">
+                  Model readiness could not be refreshed: {modelStatusError}
                 </p>
               )}
-              {modelEvaluation && !modelEvaluation.evaluated && (
-                <p className="mt-1 text-[11px] text-amber-300">
-                  Insufficient evaluation data — prototype accuracy is unavailable, not zero. Record technician prediction-vs-reality feedback to enable evaluation.
+              {predictionError && (
+                <p className="mt-1 text-[11px] text-rose-300">
+                  Prediction could not be refreshed: {predictionError}
                 </p>
+              )}
+              {dataService.getModelEvaluation && (
+                <div className="mt-3 border-t border-slate-800 pt-3">
+                  {modelEvaluation && (
+                    <>
+                      <p className="font-mono text-[11px] text-slate-500">
+                        Ground truth: {modelEvaluation.ground_truth_count} record(s) • linked verdicts: {modelEvaluation.evaluated_count} • curated labels: {modelEvaluation.labeled_count} (faults {modelEvaluation.positive_count}, non-faults {modelEvaluation.negative_count})
+                      </p>
+                      {!modelEvaluation.evaluated && (
+                        <p className="mt-1 text-[11px] text-amber-300">
+                          Insufficient evaluation data — prototype accuracy is unavailable, not zero. Record prediction-vs-reality feedback in this organization to enable evaluation.
+                        </p>
+                      )}
+                    </>
+                  )}
+                  {evaluationError && (
+                    <div className="mt-2 flex items-center justify-between gap-3">
+                      <p role="alert" className="text-[11px] text-rose-300">
+                        Model evaluation could not be loaded: {evaluationError}
+                      </p>
+                      <button
+                        type="button"
+                        disabled={isRefreshing}
+                        onClick={() => void fetchStatusAndPrediction(selectedMachineId)}
+                        className="shrink-0 rounded-lg border border-slate-700 px-2.5 py-1.5 text-[11px] font-semibold text-slate-300 hover:text-white disabled:opacity-50"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
+                  {!modelEvaluation && !evaluationError && isInitialLoading && (
+                    <p className="text-[11px] text-slate-500">Loading model evaluation…</p>
+                  )}
+                </div>
               )}
               {modelStatus?.metrics && (
                 <div className="mt-2 grid grid-cols-2 gap-2 font-mono text-[11px] text-slate-300 sm:grid-cols-4">

@@ -59,7 +59,7 @@ const WORKBENCH_TABS: string[] = [
 
 function MainAppContent() {
   const { evaluateFleetTelemetry, isAlarmActive, isAudioMuted, muteAlarm } = useAlarm();
-  const { user, signOut, workspace, workspaceLoading, workspaceError, workspaceOptions, retryWorkspace, chooseWorkspace } = useAuth();
+  const { status, user, signOut, workspace, workspaceLoading, workspaceError, workspaceOptions, retryWorkspace, chooseWorkspace } = useAuth();
 
   // Route State: 'home' | 'workbench'
   const [currentRoute, setCurrentRoute] = useState<AppRoute>('home');
@@ -83,6 +83,9 @@ function MainAppContent() {
   // Backend denial remains authoritative; the workspace context also gates loading.
   const [orgAccessPending, setOrgAccessPending] = useState<boolean>(false);
   const workspaceRequestGeneration = useRef(0);
+  const fleetLoadInProgress = useRef(false);
+  const fleetLoadQueued = useRef(false);
+  const fleetLoaderRef = useRef<(() => Promise<void>) | null>(null);
 
   useEffect(() => {
     workspaceRequestGeneration.current += 1;
@@ -199,7 +202,12 @@ function MainAppContent() {
 
   // Primary Fleet Data Fetcher
   const loadFleetData = useCallback(async () => {
-    if (orgAccessPending || workspaceLoading || !workspace) return;
+    if (status !== 'authenticated' || orgAccessPending || workspaceLoading || !workspace) return;
+    if (fleetLoadInProgress.current) {
+      fleetLoadQueued.current = true;
+      return;
+    }
+    fleetLoadInProgress.current = true;
     const requestGeneration = workspaceRequestGeneration.current;
     const organizationId = workspace.id;
     const isCurrentWorkspace = () => isCurrentOrganizationRequest(
@@ -252,8 +260,15 @@ function MainAppContent() {
         return;
       }
       console.warn('Error synchronizing fleet data from PostgreSQL:', err.message || err);
+    } finally {
+      fleetLoadInProgress.current = false;
+      if (fleetLoadQueued.current) {
+        fleetLoadQueued.current = false;
+        void fleetLoaderRef.current?.();
+      }
     }
-  }, [selectedMachineId, orgAccessPending, workspaceLoading, workspace]);
+  }, [status, selectedMachineId, orgAccessPending, workspaceLoading, workspace]);
+  fleetLoaderRef.current = loadFleetData;
 
   // Initial Load
   useEffect(() => {
@@ -262,13 +277,13 @@ function MainAppContent() {
 
   // Polling loop
   useEffect(() => {
-    if (!autoRefresh) return;
+    if (!autoRefresh || status !== 'authenticated' || workspaceLoading || !workspace) return;
     const interval = setInterval(() => {
       loadFleetData();
     }, 4000);
 
     return () => clearInterval(interval);
-  }, [autoRefresh, loadFleetData]);
+  }, [autoRefresh, status, workspaceLoading, workspace, loadFleetData]);
 
   // Synchronize telemetry feed to the Industrial Alarm Engine
   useEffect(() => {

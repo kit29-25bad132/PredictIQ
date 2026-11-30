@@ -608,7 +608,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
               <h4 className="text-sm font-bold text-white mb-1">FastAPI REST Gateway</h4>
               <p className="text-xs text-slate-400">
-                High-performance Python gateway enforcing write-gate API key validation and operator session security.
+                High-performance Python gateway enforcing organization authorization and a separate device write-gate API key.
               </p>
             </div>
 

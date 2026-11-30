@@ -63,6 +63,7 @@ function buildRedirectUrl(path: string): string {
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const managerRef = useRef<AuthSessionManager | null>(null);
+  const workspaceAuthIdentityRef = useRef<string | null>(null);
   if (managerRef.current === null) {
     // Creates (and caches) the Supabase client; sets the module config error
     // when the public environment values are missing.
@@ -112,9 +113,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const unsubscribe = manager.subscribe((nextStatus, nextUser) => {
       setStatus(nextStatus);
       setUser(nextUser);
-      // Single trigger for every auth transition: sign-in, sign-up, OAuth
-      // callback, restored session, token loss, sign-out.
-      void initializer.sync();
+      // Token refreshes keep the same identity and must not restart workspace
+      // initialization (which would temporarily unmount the workbench).
+      const identity = nextStatus === 'authenticated' ? nextUser?.id ?? null : null;
+      if (workspaceAuthIdentityRef.current !== identity) {
+        workspaceAuthIdentityRef.current = identity;
+        void initializer.sync();
+      }
     });
 
     return () => {
@@ -123,6 +128,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       api.setRefreshTokenHandler(null);
       api.setUnauthorizedHandler(null);
       initializer.reset();
+      workspaceAuthIdentityRef.current = null;
     };
   }, [manager, initializer]);
 

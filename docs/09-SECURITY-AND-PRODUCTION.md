@@ -10,13 +10,12 @@
 
 ## Authentication & Authorization (Phase 3)
 
-Three independent transports; none of them can satisfy another:
+Human users and hardware devices use separate, non-interchangeable credentials:
 
 | Transport | Credential | Used by |
 |---|---|---|
-| User | Supabase JWT (`Authorization: Bearer`) + `X-Organization-Id` selector | organization-scoped reads/writes |
+| Human user | Verified Supabase JWT (`Authorization: Bearer`) + `X-Organization-Id` selector | organization-scoped reads/writes and model evaluation |
 | Device | `X-API-Key: <DEVICE_API_KEY>` (`Bearer` alias) | telemetry ingest, `/api/predict`, `/api/predictions/analyze`, heartbeat |
-| Operator | signed HttpOnly session cookie (`POST /api/auth/login`) | `/api/operator/*`, simulation-config mutations, `POST /api/train-model`, `GET /api/model-evaluation` |
 
 Rules enforced by `backend/app/core/tenant.py`:
 
@@ -40,12 +39,18 @@ organization). Per-device credentials and key-rotation tooling remain out of
 scope; treat device attribution as advisory evidence rather than authenticated
 identity.
 
-**Model training policy:** PredictIQ runs ONE platform-global model. Training
-(`POST /api/train-model`) and evaluation (`GET /api/model-evaluation`) are
-operator-only and deliberately pool curated feedback across organizations — no
-per-organization model is built from mixed tenants, and no tenant can trigger
-or influence training. Per-organization models would need a separate approved
-design.
+**Model evaluation and training policy:** `GET /api/model-evaluation` requires
+an active Supabase organization membership and evaluates only that
+organization's feedback, linked predictions, and machine specifications.
+`POST /api/train-model` remains unavailable (401 without a valid Supabase
+token; 403 with one) because the model is platform-global and the current
+owner/admin/member roles are organization-scoped. Do not grant global training
+to an organization role; a platform-level authorization design is still needed.
+
+The former operator-password and signed-cookie authentication routes have been
+removed. Human API access uses only verified Supabase JWTs and existing
+organization membership/role checks. Device API-key and public-demo boundaries
+remain separate.
 
 ## Database TLS
 

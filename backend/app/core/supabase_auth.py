@@ -25,9 +25,8 @@ Deliberate security properties
 Independence
 ------------
 This module is intentionally separate from the device API-key gate
-(``require_api_key``) and the operator session cookie
-(``require_operator_session``). A Supabase access token is never accepted as a
-device credential or as an operator session, and vice versa.
+(``require_api_key``). A Supabase access token is never accepted as a device
+credential, and a device key is never accepted as a human identity.
 """
 
 from __future__ import annotations

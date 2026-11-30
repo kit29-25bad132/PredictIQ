@@ -674,7 +674,9 @@ curl -X POST http://localhost:8000/api/feedback \
 curl http://localhost:8000/api/feedback
 
 # Check prediction-vs-reality (via evaluation endpoint)
-curl http://localhost:8000/api/model-evaluation
+curl -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" \
+  -H "X-Organization-Id: ${ORGANIZATION_ID}" \
+  http://localhost:8000/api/model-evaluation
 ```
 
 ---

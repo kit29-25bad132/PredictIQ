@@ -5,8 +5,8 @@
  * is intentionally separate from `services/api.ts` because its security model
  * is different:
  *
- *   - it never attaches an Authorization header, an organization header, an
- *     operator cookie, or a device API key (no credentials exist to attach);
+ *   - it never attaches an Authorization header, an organization header, or a
+ *     device API key (no credentials exist to attach);
  *   - it only exposes read methods; every write helper throws
  *     `DemoReadOnlyError` so a stray caller cannot mutate a record;
  *   - failures surface as real errors (ApiError / network error) so the demo
@@ -64,12 +64,13 @@ class PredictIQDemoApiService implements FleetDataService {
     return `${api.getBaseUrl()}/public/demo${path}`;
   }
 
-  private async fetchJson<T>(path: string): Promise<T> {
+  private async fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
     const url = this.endpoint(path);
     let response: Response;
     try {
-      response = await fetch(url, { headers: { Accept: 'application/json' } });
+      response = await fetch(url, { headers: { Accept: 'application/json' }, signal });
     } catch (err: any) {
+      if (err instanceof Error && err.name === 'AbortError') throw err;
       // Network-level failure: surface it (the UI renders an error state).
       throw new Error(
         `Could not reach the PredictIQ demo API at ${url}. ${
@@ -129,8 +130,8 @@ class PredictIQDemoApiService implements FleetDataService {
     };
   }
 
-  public async getModelStatus(): Promise<ModelStatus> {
-    return this.fetchJson<ModelStatus>('/model-status');
+  public async getModelStatus(signal?: AbortSignal): Promise<ModelStatus> {
+    return this.fetchJson<ModelStatus>('/model-status', signal);
   }
 
   public async getSensorHistory(
@@ -157,9 +158,10 @@ class PredictIQDemoApiService implements FleetDataService {
     );
   }
 
-  public async getPrediction(machineId: string): Promise<Prediction> {
+  public async getPrediction(machineId: string, signal?: AbortSignal): Promise<Prediction> {
     return this.fetchJson<Prediction>(
-      `/machines/${encodeURIComponent(machineId)}/prediction`
+      `/machines/${encodeURIComponent(machineId)}/prediction`,
+      signal
     );
   }
 

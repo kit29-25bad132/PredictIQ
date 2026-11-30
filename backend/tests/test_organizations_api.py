@@ -33,8 +33,6 @@ def org_api(monkeypatch):
     finally:
         app.dependency_overrides.pop(get_db, None)
         get_settings().device_api_key = ""
-        get_settings().operator_password = ""
-        get_settings().operator_session_secret = ""
         auth_module._WARNED_UNCONFIGURED = False
         engine.dispose()
 

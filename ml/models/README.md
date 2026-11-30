@@ -35,13 +35,14 @@ SHAP Explainability & Dynamic RUL Calculation
 
 ## 3. Training Requirements & Data Collection
 
+The training requirements and artifact flow below describe the existing model
+pipeline. The human API endpoint currently fails closed: a valid Supabase
+session alone cannot authorize global training. See [KNOWN-ISSUES](../../docs/KNOWN-ISSUES.md).
+
 To train or retrain a model on real data:
 1. Ensure at least **20 valid sensor readings** have been ingested from connected ESP32 nodes or manual logs.
 2. Ensure maintenance actions / repair logs are recorded in the Maintenance registry.
-3. Trigger training via REST API:
-   ```bash
-   curl -X POST http://localhost:8000/api/train-model
-   ```
+3. Trigger training only through an explicitly authorized platform-level workflow; the public human API route is unavailable pending that authorization.
 4. The system evaluates validation accuracy via Cross-Validation and serializes:
    - `real_model.joblib`: Trained `RandomForestClassifier` pipeline.
    - `metadata.json`: Model version, training timestamp, sample count, feature weights, and validation metrics.

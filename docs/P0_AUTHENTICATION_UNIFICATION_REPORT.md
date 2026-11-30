@@ -1,5 +1,7 @@
 # P0 authentication unification report
 
+> Historical snapshot of the earlier reliability fix. The operator-auth compatibility routes described below have since been removed; current policy is documented in `09-SECURITY-AND-PRODUCTION.md`.
+
 ## Root cause
 
 Supabase authentication, JWT attachment/refresh, and idempotent personal-workspace provisioning were already implemented. The failure was a split browser-write transport:

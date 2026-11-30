@@ -12,7 +12,7 @@ Covered:
 - signing keys are cached, rotated keys are picked up on unknown kid, and an
   unknown kid is rejected after exactly one refresh
 - unconfigured Supabase authentication returns 503
-- device API-key auth and operator session auth are unchanged and independent
+- device API-key auth remains independent from Supabase human authentication
 - after Phase 3, private reads require an authenticated organization member
 """
 
@@ -291,27 +291,10 @@ class TestFailClosed:
 
 
 # ============================================================================
-# 5. Existing authentication is untouched and independent
+# 5. Device authentication remains independent
 # ============================================================================
 
-class TestExistingAuthUnaffected:
-    def test_operator_session_still_works_and_is_not_user_identity(
-        self, jwks, client, monkeypatch
-    ):
-        monkeypatch.setattr(get_settings(), "operator_password", "operator-test-password")
-        monkeypatch.setattr(get_settings(), "operator_session_secret", "operator-test-secret")
-
-        login = client.post("/api/auth/login", json={"password": "operator-test-password"})
-        assert login.status_code == 200
-        assert login.json()["success"] is True
-
-        session = client.get("/api/auth/session")
-        assert session.status_code == 200
-        assert session.json()["authenticated"] is True
-
-        # An operator cookie is NOT a Supabase user identity.
-        assert client.get("/api/me").status_code == 401
-
+class TestDeviceAuthUnaffected:
     def test_device_api_key_unchanged_and_jwt_is_not_a_device_key(
         self, jwks, db_client, signing_key, monkeypatch
     ):

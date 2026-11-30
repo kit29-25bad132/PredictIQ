@@ -161,6 +161,7 @@ export class AuthSessionManager {
   private user: AuthUser | null = null;
   private accessToken: string | null = null;
   private expiresAt: number | null = null;
+  private refreshInFlight: Promise<string | null> | null = null;
   private started = false;
   private subscription: { unsubscribe(): void } | null = null;
   private readonly listeners = new Set<AuthListener>();
@@ -210,13 +211,23 @@ export class AuthSessionManager {
 
   /** Single controlled refresh used by the API client's one 401 retry. */
   public async refreshAccessToken(): Promise<string | null> {
+    if (this.refreshInFlight) return this.refreshInFlight;
+
+    const refresh = (async () => {
+      try {
+        const { data } = await this.supabase.auth.refreshSession();
+        const session = data?.session ?? null;
+        this.applySession(session);
+        return session?.access_token ?? null;
+      } catch {
+        return null;
+      }
+    })();
+    this.refreshInFlight = refresh;
     try {
-      const { data } = await this.supabase.auth.refreshSession();
-      const session = data?.session ?? null;
-      this.applySession(session);
-      return session?.access_token ?? null;
-    } catch {
-      return null;
+      return await refresh;
+    } finally {
+      if (this.refreshInFlight === refresh) this.refreshInFlight = null;
     }
   }
 

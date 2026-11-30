@@ -103,6 +103,6 @@ def test_simulation_config_cannot_cross_organizations(env):
     assert client.get("/api/machines/M-B/simulation-config", headers=headers_b).status_code == 200
     assert client.get("/api/machines/M-A/simulation-config", headers=headers_b).status_code == 404
 
-    # No Supabase identity -> 401 (operator cookies are not organization auth).
+    # No verified Supabase identity -> 401.
     assert client.get("/api/machines/M-A/simulation-config").status_code == 401
     assert client.put("/api/machines/M-A/simulation-config", json=PAYLOAD).status_code == 401

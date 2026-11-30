@@ -7,7 +7,7 @@
  *
  * Covers: session restoration, expiry, auth-state changes, single listener,
  * login/signup/logout, password reset (enumeration-safe), OAuth callback
- * exchange, API token attachment, no token on public/device/operator paths,
+ * exchange, API token attachment, no token on public/device paths,
  * the single 401 refresh-retry (no loops), 403/404 classification,
  * no-membership handling, route-guard decisions and config validation.
  */
@@ -218,9 +218,12 @@ console.log('\n-- Expiry & refresh --');
   assert(manager.getAccessToken() === null, 'An expired session never yields an access token.');
 
   state.refreshSession = makeSession('fresh-token');
-  const refreshed = await manager.refreshAccessToken();
-  assert(refreshed === 'fresh-token', 'Controlled refresh returns the new access token.');
-  assert(state.refreshCalls === 1, 'Refresh calls the Supabase session endpoint once.');
+  const [refreshed, concurrentRefresh] = await Promise.all([
+    manager.refreshAccessToken(),
+    manager.refreshAccessToken(),
+  ]);
+  assert(refreshed === 'fresh-token' && concurrentRefresh === 'fresh-token', 'Concurrent callers share the refreshed access token.');
+  assert(state.refreshCalls === 1, 'Concurrent 401 recoveries share one Supabase refresh request.');
   assert(manager.getAccessToken() === 'fresh-token', 'Refreshed token becomes the active token.');
 
   state.refreshSession = null;
@@ -453,8 +456,10 @@ console.log('\n-- Route guard --');
 
 interface RecordedRequest {
   url: string;
+  method?: string;
   headers: Record<string, string>;
   credentials?: RequestInit['credentials'];
+  body?: BodyInit | null;
 }
 
 function withMockedFetch(
@@ -465,7 +470,13 @@ function withMockedFetch(
   const originalFetch = (globalThis as any).fetch;
   (globalThis as any).fetch = async (url: string, options: RequestInit = {}) => {
     const headers = { ...((options.headers as Record<string, string>) || {}) };
-    const entry: RecordedRequest = { url: String(url), headers, credentials: options.credentials };
+    const entry: RecordedRequest = {
+      url: String(url),
+      method: options.method,
+      headers,
+      credentials: options.credentials,
+      body: options.body,
+    };
     recorded.push(entry);
     const result = responder(entry, recorded.length - 1);
     return {
@@ -515,7 +526,7 @@ console.log('\n-- API token attachment --');
       await api.acknowledgeAlert(7);
       const alert = recorded.find((r) => r.url.includes('/api/alerts/7/acknowledge'))!;
       assert(alert.headers['Authorization'] === `Bearer ${TOKEN}`, 'User mutations carry the Supabase access token.');
-      assert(alert.credentials === undefined, 'User mutations do not rely on an operator cookie.');
+      assert(alert.credentials === undefined, 'User mutations do not rely on a separate cookie credential.');
     }
   );
 
@@ -603,20 +614,69 @@ console.log('\n-- 401 refresh-and-retry discipline --');
   api.setUnauthorizedHandler(null);
 }
 
-// An operator-only report may deny a normal tenant user; it must not turn that
-// expected denial into a global session invalidation.
+// Model evaluation uses the same Supabase access-token and bounded recovery
+// path as every other protected human endpoint.
 {
+  let refreshCount = 0;
   let unauthorizedCount = 0;
-  api.setAuthTokenProvider(() => 'valid-user-token');
-  api.setRefreshTokenHandler(async () => 'still-valid-token');
+  api.setAuthTokenProvider(() => 'expired-user-token');
+  api.setRefreshTokenHandler(async () => {
+    refreshCount += 1;
+    return 'refreshed-user-token';
+  });
   api.setUnauthorizedHandler(() => { unauthorizedCount += 1; });
   await withMockedFetch(
-    () => ({ status: 401, body: { detail: 'Operator session required.' } }),
-    async () => {
+    (request) => request.headers.Authorization === 'Bearer expired-user-token'
+      ? { status: 401, body: { detail: 'Expired token.' } }
+      : {
+        status: 200,
+        body: {
+          evaluated: true,
+          ground_truth_count: 1,
+          evaluated_count: 1,
+          correct_count: 1,
+          incorrect_count: 0,
+          labeled_count: 1,
+          positive_count: 1,
+          negative_count: 0,
+          excluded_ambiguous_label: 0,
+          excluded_non_finite: 0,
+          excluded_unknown_outcome: 0,
+        },
+      },
+    async (recorded) => {
+      const evaluation = await api.getModelEvaluation();
+      assert(evaluation.evaluated && evaluation.ground_truth_count === 1, 'Organization evaluation returns real response data.');
+      assert(recorded.length === 2, 'An expired token causes exactly one bounded refresh retry.');
+      assert(recorded[0].headers.Authorization === 'Bearer expired-user-token', 'The original Supabase access token is attached.');
+      assert(recorded[1].headers.Authorization === 'Bearer refreshed-user-token', 'The refreshed Supabase token is attached to the retry.');
+      assert(recorded.every((request) => request.credentials !== 'include'), 'Evaluation does not use a separate cookie credential.');
+      assert(refreshCount === 1, 'Evaluation refreshes at most once.');
+      assert(unauthorizedCount === 0, 'A successful token recovery keeps the user session valid.');
+    },
+  );
+
+  refreshCount = 0;
+  unauthorizedCount = 0;
+  api.setAuthTokenProvider(() => 'expired-user-token');
+  api.setRefreshTokenHandler(async () => {
+    refreshCount += 1;
+    return 'still-invalid-user-token';
+  });
+  api.setUnauthorizedHandler(() => { unauthorizedCount += 1; });
+  await withMockedFetch(
+    () => ({ status: 401, body: { detail: 'Session expired.' } }),
+    async (recorded) => {
       let error: unknown = null;
-      try { await api.getModelEvaluation(); } catch (caught) { error = caught; }
-      assert(error instanceof ApiError && error.status === 401, 'Operator-only evaluation denial remains visible to the caller.');
-      assert(unauthorizedCount === 0, 'Operator-only evaluation denial does not invalidate a valid user session.');
+      try {
+        await api.getModelEvaluation();
+      } catch (caught) {
+        error = caught;
+      }
+      assert(error instanceof ApiError && error.status === 401, 'Persistent evaluation 401 is surfaced.');
+      assert(recorded.length === 2, 'Persistent evaluation 401 stops after one recovery attempt.');
+      assert(refreshCount === 1, 'Persistent evaluation 401 does not repeat token refresh.');
+      assert(unauthorizedCount === 1, 'Failed recovery invalidates the user session once.');
     },
   );
   api.setAuthTokenProvider(null);

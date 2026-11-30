@@ -53,7 +53,7 @@ const backend = http.createServer((req, res) => {
     // hop-by-hop header that must not reach the browser.
     res.setHeader("content-type", "application/json; charset=utf-8");
     res.setHeader("set-cookie", [
-      "predictiq_session=one; Path=/; HttpOnly",
+      "test_session=one; Path=/; HttpOnly",
       "predictiq_workspace=two; Path=/",
     ]);
     res.setHeader("x-request-id", "req-from-backend");
@@ -122,7 +122,7 @@ const checks: Array<[string, () => Promise<void>]> = [
         headers: {
           authorization: "Bearer test-access-token",
           "x-organization-id": "11111111-2222-3333-4444-555555555555",
-          cookie: "predictiq_session=abc",
+          cookie: "test_session=abc",
         },
       });
       assert.equal(response.status, 200);
@@ -133,7 +133,7 @@ const checks: Array<[string, () => Promise<void>]> = [
         seen.headers["x-organization-id"],
         "11111111-2222-3333-4444-555555555555",
       );
-      assert.equal(seen.headers.cookie, "predictiq_session=abc");
+      assert.equal(seen.headers.cookie, "test_session=abc");
     },
   ],
   [
@@ -209,7 +209,7 @@ const checks: Array<[string, () => Promise<void>]> = [
       assert.equal(response.headers.get("x-request-id"), "req-from-backend");
       const cookies = setCookieHeaders(response);
       assert.equal(cookies.length, 2);
-      assert.ok(cookies.some((cookie) => cookie.startsWith("predictiq_session=one")));
+      assert.ok(cookies.some((cookie) => cookie.startsWith("test_session=one")));
       assert.ok(cookies.some((cookie) => cookie.startsWith("predictiq_workspace=two")));
     },
   ],

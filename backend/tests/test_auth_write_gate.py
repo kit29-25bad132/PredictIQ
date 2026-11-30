@@ -5,10 +5,9 @@ The security model is now split into three independent transports:
 
 - device:    X-API-Key (or Bearer <device key>) on device write endpoints
 - user:      Supabase JWT + X-Organization-Id on organization endpoints
-- operator:  signed HttpOnly operator session on platform endpoints
 
-These tests prove each gate rejects the others, that reads are no longer public,
-and that machine/device administration requires organization admin rights.
+These tests prove the device and human authentication boundaries stay separate,
+that reads are not public, and that administration requires organization roles.
 """
 
 import pytest
@@ -334,45 +333,12 @@ class TestUnconfiguredPosture:
             app.dependency_overrides.pop(get_db, None)
 
 
-class TestOperatorSessionSecret:
-    """GET /api/auth/session must never vouch for a session it cannot verify."""
-
-    def test_unconfigured_secret_rejects_forged_cookie(self, monkeypatch):
-        """An empty OPERATOR_SESSION_SECRET makes every HMAC verify.
-
-        Without a guard, a cookie signed with the empty key would be reported
-        as an authenticated operator session. Refuse instead.
-        """
-        monkeypatch.setattr(get_settings(), "operator_session_secret", "")
-        forged = auth_module.create_operator_session_token(3600, "")
-        assert auth_module.verify_operator_session_token(forged, "") is True
-
+class TestRemovedOperatorAuthRoutes:
+    def test_login_and_session_routes_are_not_registered(self):
         client = TestClient(app)
-        response = client.get(
-            "/api/auth/session",
-            headers={
-                "Cookie": (
-                    f"{auth_module.SESSION_COOKIE_NAME}="
-                    f"{auth_module.SESSION_SIGNED_PREFIX}{forged}"
-                )
-            },
-        )
-        assert response.status_code == 200
-        assert response.json()["authenticated"] is False
+        assert client.post("/api/auth/login", json={"password": "unused"}).status_code == 404
+        assert client.get("/api/auth/session").status_code == 404
 
-    def test_configured_secret_rejects_wrongly_signed_cookie(self, monkeypatch):
-        monkeypatch.setattr(get_settings(), "operator_session_secret", "real-secret")
-        forged = auth_module.create_operator_session_token(3600, "attacker-secret")
-
+    def test_operator_write_aliases_are_not_registered(self):
         client = TestClient(app)
-        response = client.get(
-            "/api/auth/session",
-            headers={
-                "Cookie": (
-                    f"{auth_module.SESSION_COOKIE_NAME}="
-                    f"{auth_module.SESSION_SIGNED_PREFIX}{forged}"
-                )
-            },
-        )
-        assert response.status_code == 200
-        assert response.json()["authenticated"] is False
+        assert client.post("/api/operator/machines", json={}).status_code == 404

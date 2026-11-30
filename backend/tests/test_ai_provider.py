@@ -13,7 +13,7 @@ Coverage:
 - strict assessment validation (ranges, enums, non-empty strings)
 - provenance (source/provider/model/input_timestamp/inference_input_hash)
 - deterministic idempotency (same input => same single row, replay 200)
-- train-model insufficient-ground-truth refusal remains unchanged
+- platform-wide training remains unavailable without platform authorization
 """
 
 import hashlib
@@ -841,36 +841,22 @@ class TestGeminiRequestContract:
 
 
 # ============================================================================
-# 7. Regression: train-model refusal unchanged
+# 7. Platform-wide training remains fail-closed
 # ============================================================================
 
 class TestTrainModelUnchanged:
-    def test_insufficient_ground_truth_refusal_still_works(self, client):
-        """Training is platform/operator-only: tenant credentials cannot trigger it."""
+    def test_training_requires_supabase_then_denies_without_platform_role(self, client):
+        """A tenant token authenticates but cannot authorize global model training."""
         testclient, factory = client
         seed_machine(factory, with_readings=False)
         headers = _user_headers(factory)
-        # Configure the operator gate (but never log in) so the denial is 401, not 503.
-        get_settings().operator_password = "ai-provider-test-password"
-        get_settings().operator_session_secret = "ai-provider-test-secret"
-        try:
-            assert testclient.post("/api/train-model", json={}, headers=headers).status_code == 401
-            assert testclient.post(
-                "/api/train-model", json={}, headers={"X-API-Key": TEST_KEY}
-            ).status_code == 401
-
-            login = testclient.post(
-                "/api/auth/login", json={"password": "ai-provider-test-password"}
-            )
-            assert login.status_code == 200
-            response = testclient.post("/api/train-model", json={})
-            assert response.status_code == 200
-            body = response.json()
-            assert body["success"] is False
-            assert body["refusal"] == "insufficient_labeled_data"
-        finally:
-            get_settings().operator_password = ""
-            get_settings().operator_session_secret = ""
+        assert testclient.post("/api/train-model", json={}).status_code == 401
+        assert testclient.post(
+            "/api/train-model", json={}, headers={"X-API-Key": TEST_KEY}
+        ).status_code == 401
+        response = testclient.post("/api/train-model", json={}, headers=headers)
+        assert response.status_code == 403
+        assert "Platform-level authorization" in response.json()["detail"]
 
 
 # ============================================================================

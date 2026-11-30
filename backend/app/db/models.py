@@ -23,7 +23,7 @@ Organization ownership (Phase 3)
 -------------------------------
 There is NO default organization. Every tenant-owned write supplies
 ``organization_id`` from verified server-side context (membership for users,
-registered device for telemetry, resolved machine for operator writes). The
+registered device for telemetry, resolved machine for manual human writes). The
 database rejects rows without an owner. No user is granted legacy membership
 automatically.
 

@@ -159,9 +159,9 @@ ingestion, heartbeats, fleet stats/data-status and ML evaluation.
 * No fake Supabase session and no workspace initialization: `/demo` is rendered
   before `AuthProvider` mounts. The alarm provider is mounted with
   `backendSync={false}` so it never calls authenticated alert endpoints.
-* The authenticated API is untouched: `require_supabase_user`,
-  `require_org_member`/`require_org_admin`, the device API-key gate, the operator
-  session gate, and RLS/service-role handling are unchanged.
+* The authenticated API is isolated from the demo: `require_supabase_user`,
+  `require_org_member`/`require_org_admin`, the device API-key gate, and
+  RLS/service-role handling are unchanged.
 * Production source rows are copied read-only into the isolated demo tenant.
   Direct identifiers, devices, credentials, original ids and technician names
   are removed or replaced; source records are never modified.

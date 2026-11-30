@@ -52,11 +52,6 @@ class Settings(BaseSettings):
     device_timeout_seconds: int = 60
     device_api_key: str = ""
 
-    # Operator session (browser write authentication)
-    operator_password: str = ""
-    operator_session_secret: str = ""
-    operator_session_ttl_seconds: int = 86400
-
     # Supabase Auth (user identity verification only).
     # Verification uses the project's PUBLIC JWKS; no service-role key, anon
     # key or JWT secret is read here. Empty SUPABASE_URL/SUPABASE_JWKS_URL

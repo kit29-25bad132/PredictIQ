@@ -1,9 +1,10 @@
-"""Honest Phase 6 evaluation: prototype verdicts + governed training pool from ground truth."""
+"""Organization-scoped evaluation of prototype verdicts and curated labels."""
 
 from __future__ import annotations
 
 import json
 from typing import Any, Dict, List, Optional
+from uuid import UUID
 
 from sqlalchemy.orm import Session
 
@@ -17,19 +18,43 @@ from ml.train import (
 )
 
 
-def collect_ground_truth_rows(db: Session) -> List[Dict[str, Any]]:
-    """Join feedback to its linked prediction + machine specs from real stored rows.
+def collect_ground_truth_rows(db: Session, organization_id: UUID) -> List[Dict[str, Any]]:
+    """Join one organization's feedback to linked predictions and machine specs.
 
     Unlinked feedback still counts as ground truth for coverage, but only rows
-    with a complete linked prediction + specs can become training labels.
+    with a complete linked prediction + specs can become training labels. Each
+    related lookup is scoped too, so inconsistent foreign keys cannot leak data.
     """
     rows: List[Dict[str, Any]] = []
-    records = db.query(FeedbackRecord).order_by(FeedbackRecord.id.asc()).all()
+    records = (
+        db.query(FeedbackRecord)
+        .filter(FeedbackRecord.organization_id == organization_id)
+        .order_by(FeedbackRecord.id.asc())
+        .all()
+    )
     for record in records:
         prediction: Optional[Prediction] = None
         if record.prediction_id is not None:
-            prediction = db.query(Prediction).filter(Prediction.id == record.prediction_id).first()
-        machine = db.query(Machine).filter(Machine.machine_id == record.machine_id).first()
+            prediction = (
+                db.query(Prediction)
+                .filter(
+                    Prediction.id == record.prediction_id,
+                    Prediction.organization_id == organization_id,
+                )
+                .first()
+            )
+        machine = (
+            db.query(Machine)
+            .filter(
+                Machine.machine_id == record.machine_id,
+                Machine.organization_id == organization_id,
+            )
+            .first()
+        )
+        if machine is None or (
+            record.prediction_id is not None and prediction is None
+        ):
+            continue
         # Demo data must never train or evaluate the governed model.
         if (
             (machine is not None and machine.is_demo)
@@ -67,9 +92,9 @@ def collect_ground_truth_rows(db: Session) -> List[Dict[str, Any]]:
     return rows
 
 
-def build_evaluation(db: Session) -> Dict[str, Any]:
-    """Prototype-vs-reality report plus the curated-label pool (no fabrication)."""
-    rows = collect_ground_truth_rows(db)
+def build_evaluation(db: Session, organization_id: UUID) -> Dict[str, Any]:
+    """Build a prototype-vs-reality report for one verified organization."""
+    rows = collect_ground_truth_rows(db, organization_id)
     ground_truth_count = len(rows)
     prototype = evaluate_prototype([row["prediction_correct"] for row in rows])
     labeled: CollectionReport = collect_labeled_samples(rows)

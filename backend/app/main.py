@@ -35,7 +35,7 @@ from backend.app.db.models import (
     MaintenanceRecord,
     SensorReading,
 )
-from backend.app.api import alerts, machines, maintenance, predictions, sensors, feedback, health, auth, operator, assistant, simulation, user, organizations, demo_sessions, public_demo
+from backend.app.api import alerts, machines, maintenance, predictions, sensors, feedback, health, assistant, simulation, user, organizations, demo_sessions, public_demo
 
 settings = get_settings()
 
@@ -78,9 +78,7 @@ app.include_router(maintenance.router, prefix="/api")
 app.include_router(predictions.router, prefix="/api")
 app.include_router(feedback.router, prefix="/api")
 app.include_router(health.router, prefix="/api")
-app.include_router(auth.router, prefix="/api")
 app.include_router(user.router, prefix="/api")
-app.include_router(operator.router, prefix="/api/operator")
 app.include_router(assistant.router, prefix="/api")
 app.include_router(simulation.router, prefix="/api")
 app.include_router(organizations.router, prefix="/api")

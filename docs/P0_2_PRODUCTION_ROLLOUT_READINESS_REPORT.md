@@ -1,5 +1,7 @@
 # P0.2 production rollout readiness and demonstration verification
 
+> Historical snapshot from 2026-11-26. This report describes the operator-auth compatibility state before the Supabase-only consolidation; use `09-SECURITY-AND-PRODUCTION.md` for current authentication policy.
+
 **Status:** READY FOR A REVIEWED DEPLOYMENT; not production-verified.  
 **Scope date:** 2026-11-26.  
 **Production URL supplied for review:** `https://predictiq-neon.vercel.app/dashboard`.

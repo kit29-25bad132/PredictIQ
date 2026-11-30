@@ -20,8 +20,8 @@ owner  : full control (machines, devices, members, records)
 admin  : machines/devices + records (not owner transfer/deletion)
 member : read + maintenance/feedback + alert acknowledge/resolve
 
-Device and operator credentials never flow through this module: they stay in
-``core/auth.py`` and remain independent.
+Device credentials remain in ``core/auth.py`` and never become a human-user
+identity.
 """
 
 from __future__ import annotations
@@ -33,7 +33,6 @@ from typing import Optional, Tuple
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
-from backend.app.core.auth import require_operator_session
 from backend.app.core.supabase_auth import AuthenticatedUser, require_supabase_user
 from backend.app.db.database import get_db
 from backend.app.db.models import Organization, OrganizationMembership
@@ -176,37 +175,3 @@ require_org_member = require_organization_role(ROLE_OWNER, ROLE_ADMIN, ROLE_MEMB
 require_org_admin = require_organization_role(ROLE_OWNER, ROLE_ADMIN)
 # Organization management (used from Phase 5 onward).
 require_org_owner = require_organization_role(ROLE_OWNER)
-
-
-def require_operator_organization(
-    request: Request,
-    _operator: None = Depends(require_operator_session),
-    db: Session = Depends(get_db),
-) -> Organization:
-    """Platform operator + explicit active organization selector.
-
-    Operators are platform-level and are NOT organization members. They must
-    name the organization explicitly for tenant-creating operations; the value
-    is validated against the organizations table, never trusted blindly.
-    """
-    raw = request.headers.get(ORGANIZATION_HEADER)
-    if not raw:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="X-Organization-Id is required for this operator operation.",
-        )
-    org_uuid = _parse_uuid(
-        raw, detail="Invalid X-Organization-Id header.", code=status.HTTP_400_BAD_REQUEST
-    )
-    org = db.get(Organization, org_uuid)
-    if org is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Organization not found.",
-        )
-    if org.status != "active":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Organization is not active.",
-        )
-    return org

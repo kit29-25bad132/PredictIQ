@@ -453,7 +453,7 @@ def test_stats_and_evaluation_exclude_demo(env):
             )
         )
         db.commit()
-        rows = collect_ground_truth_rows(db)
+        rows = collect_ground_truth_rows(db, uuid.UUID(org_id))
         assert {row["machine_id"] for row in rows} == {"REAL-STAT"}
     finally:
         db.close()

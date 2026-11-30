@@ -1,7 +1,7 @@
 """Regression tests for ordinary Supabase-user mutation paths.
 
-The browser must use the JWT/organization routes directly: no operator cookie is
-accepted or required for an owner's workspace actions.
+The browser must use the JWT/organization routes directly for an owner's
+workspace actions.
 """
 
 import uuid
