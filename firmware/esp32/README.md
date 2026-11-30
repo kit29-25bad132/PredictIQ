@@ -15,6 +15,14 @@ nodes. Posts telemetry to the FastAPI backend with `source: "REAL_HARDWARE"`.
 - Sensor drivers retain the honest `NOT_CONFIGURED` placeholder behavior: when
   no sensor is wired, the firmware reports `NOT_CONFIGURED` with no numeric
   fabrication and falls back to heartbeat-only posts.
+- Clock setup makes a bounded 5-second NTP attempt. If NTP is unavailable, a
+  successful heartbeat authenticated with the existing `DEVICE_API_KEY`
+  supplies its HTTP `Date` header as a UTC fallback. The validated date sets
+  an unsynchronized clock; subsequent 15-second heartbeats retry and correct
+  clocks that are behind server time without stepping a valid clock backwards.
+  SNTP remains enabled for normal synchronization. Telemetry remains withheld
+  until valid system time is available. The same shared RFC 1123 date validator
+  is used by Wokwi and physical firmware.
 
 ## Status
 
@@ -53,6 +61,18 @@ row with invented placeholder values. This is enforced by the
 cd firmware/esp32
 pio run -e esp32s3
 ```
+
+For a gated backend, supply the existing `DEVICE_API_KEY` through the process
+environment when building; do not put it in tracked source or configuration:
+
+```powershell
+if (-not $env:DEVICE_API_KEY) { throw "Set DEVICE_API_KEY from your approved secret store first" }
+pio run -e esp32s3
+```
+
+After flashing, the first authenticated heartbeat attempts the HTTP time
+fallback automatically. No gateway/backend change or separate time endpoint is
+required.
 
 ## Wiring
 

@@ -12,6 +12,8 @@
 void initWiFi();
 bool isWiFiConnected();
 void handleWiFiReconnect();
+bool isTimeSynchronized();
+bool synchronizeSystemTimeFromHttpDate(const String& dateHeader);
 String getIPAddress();
 int getWiFiRSSI();
 

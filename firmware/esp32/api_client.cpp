@@ -67,6 +67,8 @@ bool sendHeartbeat(const TelemetrySnapshot& snapshot) {
     }
     http.setTimeout(HTTP_TIMEOUT_MS);
     http.addHeader("Content-Type", "application/json");
+    const char* responseHeaders[] = {"Date"};
+    http.collectHeaders(responseHeaders, 1);
 #ifdef DEVICE_API_KEY
     // Write-gate: backend rejects unauthenticated writes with 401/403.
     if (strlen(DEVICE_API_KEY) > 0) {
@@ -110,6 +112,14 @@ bool sendHeartbeat(const TelemetrySnapshot& snapshot) {
             Serial.print("[HEARTBEAT SUCCESS] ");
             Serial.println(response);
             success = true;
+            const String dateHeader = http.header("Date");
+            if (dateHeader.length() == 0) {
+                Serial.println("[TIME] Heartbeat response has no Date header.");
+            } else if (synchronizeSystemTimeFromHttpDate(dateHeader)) {
+                Serial.println("[TIME] System clock synchronized from HTTP Date.");
+            } else {
+                Serial.println("[TIME] HTTP Date header was invalid; clock unchanged.");
+            }
         } else {
             Serial.print("[HEARTBEAT FAILED] Server returned: ");
             Serial.println(http.getString());
@@ -156,7 +166,7 @@ bool sendSensorTelemetry(const TelemetrySnapshot& snapshot) {
     StaticJsonDocument<384> doc;
     String timestamp;
     if (!getFormattedTimestamp(timestamp)) {
-        Serial.println("[API CLIENT] Cannot send telemetry: NTP time is not synchronized.");
+        Serial.println("[API CLIENT] Cannot send telemetry: system time is not synchronized.");
         return false;
     }
     doc["device_id"]   = DEVICE_ID;

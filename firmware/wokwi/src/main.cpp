@@ -84,7 +84,7 @@ void loop() {
     Serial.print("RPM: ");
     Serial.println(rpm.valid ? String(rpm.value, 2) : "ERROR");
     Serial.print("Timestamp: ");
-    Serial.println(isTimeSynchronized() ? currentUtcTimestamp() : "NTP NOT SYNCHRONIZED");
+    Serial.println(isTimeSynchronized() ? currentUtcTimestamp() : "TIME NOT SYNCHRONIZED");
 
     Serial.println("Sending sensor data...");
     sendTelemetry(temperature, vibration, current, rpm);

@@ -7,6 +7,7 @@ void initWiFi();
 void maintainWiFi();
 bool isWiFiConnected();
 bool isTimeSynchronized();
+bool synchronizeSystemTimeFromHttpDate(const String& dateHeader);
 String currentUtcTimestamp();
 
 #endif

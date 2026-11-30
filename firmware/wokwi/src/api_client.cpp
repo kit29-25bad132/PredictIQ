@@ -63,6 +63,8 @@ bool sendHeartbeat() {
     }
     http.setTimeout(HTTP_TIMEOUT_MS);
     http.addHeader("Content-Type", "application/json");
+    const char* responseHeaders[] = {"Date"};
+    http.collectHeaders(responseHeaders, 1);
     // Gateway mode (GATEWAY_TOKEN set): send only Bearer token.
     // Direct Render mode (GATEWAY_TOKEN empty): send X-API-Key as before.
     // This prevents the Render DEVICE_API_KEY from being transmitted
@@ -92,6 +94,17 @@ bool sendHeartbeat() {
     const bool success = statusCode >= 200 && statusCode < 300;
     if (success) {
         Serial.println("Heartbeat: SENT");
+        const String dateHeader = http.header("Date");
+        if (dateHeader.length() == 0) {
+            Serial.println("[TIME] Heartbeat response has no Date header.");
+        } else {
+            Serial.println("[TIME] UTC time received");
+            if (synchronizeSystemTimeFromHttpDate(dateHeader)) {
+                Serial.println("[TIME] System clock synchronized successfully");
+            } else {
+                Serial.println("[TIME] HTTP Date header was invalid; clock unchanged.");
+            }
+        }
     } else {
         Serial.println("API connection failed");
     }

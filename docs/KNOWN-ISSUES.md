@@ -4,6 +4,7 @@
 
 - **Operator authentication conflict:** Browser users authenticated with Supabase, while several protected write and evaluation routes required a separate operator password and signed cookie. Those operator routes, cookie/session handling, frontend prompts, and configuration have been removed. Human endpoints now use verified Supabase JWTs with server-checked organization membership/roles; device API-key authentication and the restricted public demo remain separate.
 - **Predictions & AI flickering:** Auth state updates on token refresh restarted workspace initialization, causing the workspace-loading screen to replace the application. Refreshes are now deduplicated and workspace initialization is keyed to user identity. Prediction, status, and evaluation loading are handled independently; background refreshes preserve the page and previously loaded data, and stale requests are cancelled.
+- **ESP32 NTP-only telemetry gate:** Firmware previously skipped telemetry if SNTP did not synchronize. Both Wokwi and physical ESP32 firmware now make a bounded 5-second NTP attempt, then use the HTTP `Date` header from the existing authenticated heartbeat. A shared parser validates the RFC 1123 date, calendar day and weekday before initializing the clock or advancing one that is behind server time; it never steps a valid clock backwards. Existing heartbeats retry without blocking sensor sampling; no gateway/backend endpoint or deployment change is required.
 
 ## Unresolved
 
@@ -14,8 +15,10 @@
 ## Unverified
 
 - **Skipped tests:** Five PostgreSQL migration tests were skipped because `MIGRATION_TEST_DATABASE_URL` was not configured. They require a disposable PostgreSQL database.
+- **Local backend regression run:** The focused auth tests could not be collected on this Windows machine because Application Control blocked SQLAlchemy's `_util_cy` native extension. Backend code was not changed in this firmware task; use an existing Linux test environment to rerun them.
 - **Authenticated browser E2E:** Not completed because no isolated development database and Supabase project were available. Production credentials and production data were not used for testing.
 - **Production deployment state:** Authenticated production smoke tests and the deployed database migration revision were not verified. No deployment or production configuration changes were made.
+- **ESP32 time-fallback runtime:** Both Wokwi and physical ESP32 firmware builds succeeded. The rebuilt Wokwi simulator and physical ESP32 have not been run, so authenticated heartbeat time fallback, invalid-date runtime rejection, telemetry acceptance and dashboard visibility remain unverified.
 
 ## Recommended Actions
 

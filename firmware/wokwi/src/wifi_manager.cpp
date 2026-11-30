@@ -1,9 +1,11 @@
 #include "wifi_manager.h"
 
+#include <sys/time.h>
 #include <time.h>
 #include <WiFi.h>
 
 #include "config.h"
+#include "../../shared/http_date.h"
 
 namespace {
 unsigned long lastReconnectAttempt = 0;
@@ -29,17 +31,15 @@ void initWiFi() {
     Serial.print("[WIFI] IP: ");
     Serial.println(WiFi.localIP());
 
-    // Initiate NTP synchronization (SNTP). configTime() is non-blocking:
-    // it starts the SNTP client but the first response may take several
-    // seconds. Wait with a bounded timeout so the firmware does not send
-    // telemetry with an uninitialized timestamp.
+    // Initiate NTP synchronization (SNTP) and wait briefly. Authenticated
+    // heartbeats provide an HTTP Date fallback if UDP NTP is unavailable.
     configTime(UTC_OFFSET_SECONDS, DAYLIGHT_OFFSET_SECONDS, NTP_SERVER);
 
     Serial.print("[NTP] Syncing with ");
     Serial.print(NTP_SERVER);
     Serial.print("...");
     const unsigned long ntpStart = millis();
-    while (!isTimeSynchronized() && millis() - ntpStart < 30000UL) {
+    while (!isTimeSynchronized() && millis() - ntpStart < NTP_SYNC_TIMEOUT_MS) {
         delay(500);
         Serial.print('.');
     }
@@ -48,8 +48,8 @@ void initWiFi() {
         Serial.print("[NTP] UTC time: ");
         Serial.println(currentUtcTimestamp());
     } else {
-        Serial.println(" TIMEOUT (30 s)");
-        Serial.println("[NTP] Telemetry will be skipped until sync completes.");
+        Serial.println(" Synchronization timeout");
+        Serial.println("[TIME] Authenticated heartbeat will try HTTP Date fallback.");
     }
 }
 
@@ -71,6 +71,22 @@ bool isWiFiConnected() {
 
 bool isTimeSynchronized() {
     return time(nullptr) >= 1000000000;
+}
+
+bool synchronizeSystemTimeFromHttpDate(const String& dateHeader) {
+    time_t utcEpoch;
+    if (!parseHttpDateUtc(dateHeader.c_str(), &utcEpoch)) {
+        return false;
+    }
+
+    const time_t currentEpoch = time(nullptr);
+    if (isTimeSynchronized() && utcEpoch <= currentEpoch) {
+        return true;
+    }
+
+    struct timeval newTime = {};
+    newTime.tv_sec = utcEpoch;
+    return settimeofday(&newTime, nullptr) == 0 && isTimeSynchronized();
 }
 
 String currentUtcTimestamp() {

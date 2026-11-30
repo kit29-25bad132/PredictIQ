@@ -67,6 +67,7 @@
 #define FIRMWARE_VERSION "1.0.0"
 
 #define NTP_SERVER "pool.ntp.org"
+#define NTP_SYNC_TIMEOUT_MS 5000UL
 #define UTC_OFFSET_SECONDS 0L
 #define DAYLIGHT_OFFSET_SECONDS 0L
 

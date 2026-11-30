@@ -89,21 +89,56 @@ not physical-failure ground truth or training data.
 
 ## Repeatable startup procedure
 
-1. Start the canonical local gateway from `deploy/gateway` with its existing,
-   untracked `.env`. It must listen on port 9000 and return `200` from
-   `http://127.0.0.1:9000/health`.
+The observed heartbeat `403` was the local gateway rejecting a token mismatch:
+the Wokwi firmware artifact matched `GATEWAY_TOKEN` in `deploy/gateway/.env`,
+but the already-running gateway process did not accept that configured token.
+The gateway rejects this before forwarding to the backend. Restarting it with
+the gateway directory as its working directory and without an inherited
+`GATEWAY_TOKEN` makes the `.env` value authoritative. The Supabase/operator-auth
+changes did not alter the independent device API-key path. After restart, the
+configured token was accepted, an invalid token remained `403`, and the valid
+heartbeat reached the backend and returned `200` for `ESP32_001` / `TEST-001`.
+This also confirmed the configured upstream device key and backend registration
+and machine assignment.
+
+### Automatic UTC synchronization
+
+Previously, firmware waited up to 30 seconds for SNTP and skipped telemetry
+indefinitely if the Wokwi network did not return an NTP response. The observed
+failure is an SNTP timeout for `pool.ntp.org`; the specific network-level cause
+(such as UDP/123 or DNS reachability) was not independently established.
+
+Both firmware targets now wait up to 5 seconds for NTP. Each successful
+authenticated heartbeat then uses the response's standard HTTP `Date` header
+as the UTC fallback. A shared parser validates the complete RFC 1123 date,
+calendar day and weekday before setting the system clock. Existing heartbeats
+(30 seconds in Wokwi, 15 seconds on physical ESP32) retry the fallback and
+correct a clock that is behind server time without stepping an already-valid
+clock backwards. SNTP remains enabled for normal synchronization; no separate
+endpoint or credential is needed. Sensor sampling continues while time is
+unavailable, but telemetry remains withheld until a valid time is obtained.
+
+1. Stop any previous local gateway in its terminal with `Ctrl+C`. From the
+   repository root, start the gateway so it loads its own untracked `.env`:
+
+   ```powershell
+   Set-Location .\deploy\gateway
+   Remove-Item Env:GATEWAY_TOKEN -ErrorAction SilentlyContinue
+   ..\..\.venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port 9000
+   ```
+
+   It must return `200` from `http://127.0.0.1:9000/health`.
 2. Open this directory in VS Code and use the installed Wokwi extension. The
    verified workflow uses its bundled private gateway; `wokwi.toml` must not
    contain an external `[net] gateway = "ws://localhost:9011"` override. No
    standalone `wokwigw.exe`, port 9011 listener, or second gateway terminal is
    required. Windows Smart App Control can remain enabled.
-3. Build from this directory with the gateway token supplied only through the
-   process environment. Do not put the token in `platformio.ini`, source files,
-   Wokwi settings, or Git. Skip this step when the existing firmware artifacts
-   already contain the current token:
+3. Rebuild the firmware after source changes. Pass the gateway token from the
+   gateway `.env` only through the process environment. Do not put the token in
+   `platformio.ini`, source files, Wokwi settings, or Git:
 
    ```powershell
-   $env:GATEWAY_TOKEN = '<existing private gateway token>'
+   $env:GATEWAY_TOKEN = & ..\..\.venv\Scripts\python.exe -c "from dotenv import dotenv_values; print(dotenv_values(r'..\..\deploy\gateway\.env')['GATEWAY_TOKEN'])"
    pio run -e esp32-s3-devkitc-1
    Remove-Item Env:GATEWAY_TOKEN
    ```
@@ -114,8 +149,10 @@ not physical-failure ground truth or training data.
    Command Palette. Keep the Simulator tab visible. The extension provides the
    private-network path to `host.wokwi.internal:9000`; do not use `wokwi-cli`
    for host forwarding.
-6. Confirm serial output shows gateway authentication configured, NTP UTC time,
-   `Heartbeat HTTP Status: 200`, and telemetry `HTTP Status: 201`.
+6. Confirm serial output shows gateway authentication configured, a successful
+   NTP or HTTP time synchronization, `Heartbeat HTTP Status: 200`, and telemetry
+   `HTTP Status: 201`. When NTP times out, a successful heartbeat should log
+   `[TIME] System clock synchronized successfully` before telemetry is sent.
 7. For a bounded demonstration, stop the simulator after three minutes and
    verify WOKWI readings in Legacy Organization / TEST-001 before leaving it
    running continuously.
@@ -134,6 +171,11 @@ Wokwi Wi-Fi is configured as:
 #define WIFI_SSID "Wokwi-GUEST"
 #define WIFI_PASSWORD ""
 ```
+
+The shared HTTP-date validator is at `firmware/shared/http_date.h`; it is used
+by both this simulation and the real-hardware firmware. For physical ESP32-S3
+firmware build instructions and its independent device API-key setup, see
+`../esp32/README.md`.
 
 ## Build and libraries
 

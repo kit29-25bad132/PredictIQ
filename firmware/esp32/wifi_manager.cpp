@@ -1,5 +1,7 @@
 #include "wifi_manager.h"
+#include <sys/time.h>
 #include <time.h>
+#include "../shared/http_date.h"
 
 static unsigned long lastReconnectAttempt = 0;
 static bool wasConnected = false;
@@ -37,6 +39,20 @@ void initWiFi() {
         Serial.print("[WIFI] RSSI Signal: ");
         Serial.print(WiFi.RSSI());
         Serial.println(" dBm");
+        Serial.print("[NTP] Syncing with ");
+        Serial.print(NTP_SERVER);
+        Serial.print("...");
+        const unsigned long ntpStarted = millis();
+        while (!isTimeSynchronized() && millis() - ntpStarted < NTP_SYNC_TIMEOUT_MS) {
+            delay(250);
+            Serial.print(".");
+        }
+        if (isTimeSynchronized()) {
+            Serial.println(" synchronized");
+        } else {
+            Serial.println(" synchronization timeout");
+            Serial.println("[TIME] Authenticated heartbeat will try HTTP Date fallback.");
+        }
     } else {
         wasConnected = false;
         digitalWrite(PIN_STATUS_LED, LOW);
@@ -46,6 +62,26 @@ void initWiFi() {
 
 bool isWiFiConnected() {
     return WiFi.status() == WL_CONNECTED;
+}
+
+bool isTimeSynchronized() {
+    return time(nullptr) >= 1000000000;
+}
+
+bool synchronizeSystemTimeFromHttpDate(const String& dateHeader) {
+    time_t utcEpoch;
+    if (!parseHttpDateUtc(dateHeader.c_str(), &utcEpoch)) {
+        return false;
+    }
+
+    const time_t currentEpoch = time(nullptr);
+    if (isTimeSynchronized() && utcEpoch <= currentEpoch) {
+        return true;
+    }
+
+    struct timeval newTime = {};
+    newTime.tv_sec = utcEpoch;
+    return settimeofday(&newTime, nullptr) == 0 && isTimeSynchronized();
 }
 
 void handleWiFiReconnect() {

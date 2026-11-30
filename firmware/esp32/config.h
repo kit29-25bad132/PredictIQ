@@ -65,6 +65,7 @@
 #define DEVICE_TYPE               "ESP32"
 #define SENSOR_SOURCE             "REAL_HARDWARE"
 #define NTP_SERVER                "pool.ntp.org"
+#define NTP_SYNC_TIMEOUT_MS       5000UL
 #define UTC_OFFSET_SECONDS        0L
 #define DAYLIGHT_OFFSET_SECONDS   0L
 
