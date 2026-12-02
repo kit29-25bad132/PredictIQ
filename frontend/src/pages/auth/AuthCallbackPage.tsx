@@ -26,10 +26,11 @@ const readCodeFromUrl = (): string | null =>
 /** Drop the consumed code so a refresh never replays a spent authorization code. */
 function clearCallbackParams(): void {
   const url = new URL(window.location.href);
-  if (!url.searchParams.has('code') && !url.searchParams.has('error')) return;
   url.searchParams.delete('code');
   url.searchParams.delete('error');
   url.searchParams.delete('error_description');
+  url.searchParams.delete('error_code');
+  url.hash = '';
   window.history.replaceState(window.history.state, '', url.toString());
 }
 
@@ -37,14 +38,16 @@ export const AuthCallbackPage: React.FC<AuthCallbackPageProps> = ({ onNavigatePa
   const { status, exchangeCode, initializeAuth } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const attempted = useRef(false);
-  const exchangedManually = useRef(false);
+  const [completed, setCompleted] = useState(false);
 
   useEffect(() => {
     if (attempted.current) return;
     attempted.current = true;
 
     const params = typeof window === 'undefined' ? new URLSearchParams() : new URLSearchParams(window.location.search);
-    const oauthError = params.get('error_description') || params.get('error');
+    const fragment = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const oauthError = params.has('error') || params.has('error_description') || fragment.has('error')
+      ? 'Google sign-in was not completed. Please start a new sign-in attempt from this application.' : null;
 
     void resolveAuthCallback({
       oauthError,
@@ -52,30 +55,30 @@ export const AuthCallbackPage: React.FC<AuthCallbackPageProps> = ({ onNavigatePa
       initialize: initializeAuth,
       exchange: exchangeCode,
     }).then((outcome) => {
+      clearCallbackParams();
       if (outcome.kind === 'failed') {
         setError(outcome.error);
-        return;
       }
-      if (outcome.kind === 'exchanged') {
-        exchangedManually.current = true;
-        clearCallbackParams();
-      }
+      setCompleted(true);
+    }).catch(() => {
+      clearCallbackParams();
+      setError('Could not complete sign-in. Please try again.');
+      setCompleted(true);
     });
   }, [exchangeCode, initializeAuth]);
 
   // A session restored by the client (or by the exchange above) ends the flow.
   useEffect(() => {
-    if (status === 'authenticated' && !error) {
+    if (completed && status === 'authenticated' && !error) {
       onSuccess();
     }
-  }, [status, error, onSuccess]);
+  }, [completed, status, error, onSuccess]);
 
   // A callback that never yields a session must fail loudly, not spin forever.
   useEffect(() => {
-    if (status !== 'unauthenticated' || error || exchangedManually.current) return;
-    if (readCodeFromUrl()) return;
+    if (!completed || status !== 'unauthenticated' || error) return;
     setError('We could not complete your sign-in. Please try signing in again.');
-  }, [status, error]);
+  }, [completed, status, error]);
 
   if (error) {
     return (

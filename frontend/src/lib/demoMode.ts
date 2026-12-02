@@ -28,7 +28,7 @@ export const DEMO_TAB_IDS: NavTab[] = [
 ];
 
 /** Authenticated-only sections remain unavailable to public demo visitors. */
-export const DEMO_HIDDEN_TABS: NavTab[] = ['3d-view', 'monitoring', 'feedback', 'settings'];
+export const DEMO_HIDDEN_TABS: NavTab[] = ['3d-view', 'monitoring', 'feedback', 'settings', 'meypporul'];
 
 function normalisePath(pathname: string): string {
   const clean = (pathname || '/').split('?')[0].split('#')[0];

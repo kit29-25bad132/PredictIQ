@@ -10,6 +10,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test:proxy": "tsx src/tests/vercelProxy.test.ts",
+    "test:auth": "tsx src/tests/authSystem.test.ts && tsx src/tests/authPersistence.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {

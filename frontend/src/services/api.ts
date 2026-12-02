@@ -13,6 +13,7 @@
  * at most ONE refresh-and-retry; 403/404 are surfaced as-is and never retried.
  */
 
+import type { ResearchInput, ResearchScenario, ResearchAssessment, VerificationObservation, VerificationResult, InvestigationRequest, InvestigationRecord, ResearchStatus } from '../types/meypporul';
 import {
   Machine,
   Device,
@@ -516,9 +517,12 @@ class PredictIQApiService {
   public async assessMeypporul(payload: Record<string, unknown>): Promise<any> {
     return this.fetchJson<any>('/meypporul/assess', { method: 'POST', body: JSON.stringify(payload) });
   }
-  public async getMeypporulScenario(caseId: number): Promise<any> { return this.fetchJson<any>(`/meypporul/research-scenarios/${caseId}`); }
-  public async inferMeypporulResearch(payload: Record<string, unknown>): Promise<any> { return this.fetchJson<any>('/meypporul/research-infer', { method: 'POST', body: JSON.stringify(payload) }); }
-  public async submitMeypporulVerification(payload: Record<string, unknown>): Promise<any> { return this.fetchJson<any>('/meypporul/verification', { method: 'POST', body: JSON.stringify(payload) }); }
+  public getMeypporulStatus(signal?: AbortSignal): Promise<ResearchStatus> { return this.fetchJson('/meypporul/status', { signal }); }
+  public getMeypporulScenario(caseId: number, signal?: AbortSignal): Promise<ResearchScenario> { return this.fetchJson(`/meypporul/research-scenarios/${caseId}`, { signal }); }
+  public inferMeypporulResearch(payload: ResearchInput, signal?: AbortSignal): Promise<ResearchAssessment> { return this.fetchJson('/meypporul/research-infer', { method: 'POST', body: JSON.stringify(payload), signal }); }
+  public submitMeypporulVerification(payload: { scenario_id: number; verification: VerificationObservation }, signal?: AbortSignal): Promise<VerificationResult> { return this.fetchJson('/meypporul/verification', { method: 'POST', body: JSON.stringify(payload), signal }); }
+  public saveMeypporulInvestigation(payload: InvestigationRequest, signal?: AbortSignal): Promise<InvestigationRecord> { return this.fetchJson('/meypporul/investigations', { method: 'POST', body: JSON.stringify(payload), signal }); }
+  public getMeypporulInvestigation(id: string, signal?: AbortSignal): Promise<InvestigationRecord> { return this.fetchJson(`/meypporul/investigations/${encodeURIComponent(id)}`, { signal }); }
 }
 
 export const api = new PredictIQApiService();

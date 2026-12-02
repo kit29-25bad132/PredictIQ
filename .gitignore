@@ -42,6 +42,9 @@ deploy/nginx/certbot-webroot/
 *.db
 *.sqlite
 *.sqlite3
+.runtime/
+*.jsonl
+*.jsonl.lock
 
 # Model/runtime artifacts
 *.pkl

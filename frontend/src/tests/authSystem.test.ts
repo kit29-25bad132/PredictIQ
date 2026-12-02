@@ -19,6 +19,10 @@ import {
   isPublicAuthRoute,
   resolvePostSignInPath,
   shouldRenderPrivateContent,
+  prepareGoogleRedirect,
+  consumeOAuthReturnPath,
+  safeReturnPath,
+  isRootAuthCallback,
 } from '../lib/authGuard';
 import { readSupabaseConfig, SUPABASE_CONFIG_ERROR } from '../lib/supabaseClient';
 import api, { ApiError, isOrganizationAccessError } from '../services/api';
@@ -38,6 +42,30 @@ function assert(condition: boolean, testName: string) {
 }
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+{
+  const localValues = new Map<string, string>();
+  const productionValues = new Map<string, string>();
+  const storage = (values: Map<string, string>) => ({
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value); },
+    removeItem: (key: string) => { values.delete(key); },
+  });
+  const local = storage(localValues), production = storage(productionValues);
+  assert(prepareGoogleRedirect('http://localhost:3000', '?next=%2Fmeypporul', local) === 'http://localhost:3000/auth/callback', 'Local OAuth stays on localhost with a fixed callback.');
+  assert(prepareGoogleRedirect('https://predictiq-neon.vercel.app', '', production) === 'https://predictiq-neon.vercel.app/auth/callback', 'Production OAuth stays on its origin.');
+  assert(consumeOAuthReturnPath(production) === '/dashboard', 'Production return state is independent of localhost.');
+  assert(consumeOAuthReturnPath(local) === '/meypporul', 'Google preserves the protected research destination.');
+  assert(consumeOAuthReturnPath(local) === '/dashboard', 'Return state is consumed once.');
+  for (const unsafe of ['//evil.example', '/\\evil.example', 'https://evil.example', '/auth/callback', '/reset-password', '/signin', '/\nevil']) {
+    assert(safeReturnPath(unsafe) === '/dashboard', 'Unsafe or authentication-loop destination rejected.');
+  }
+  assert(isRootAuthCallback('/', '?code=synthetic-test-code', ''), 'Legacy root code callbacks enter callback handling.');
+  assert(isRootAuthCallback('/', '', '#error=access_denied'), 'Root provider-error callbacks enter callback handling.');
+  assert(!isRootAuthCallback('/', '', ''), 'Ordinary landing page remains public.');
+  assert(!isRootAuthCallback('/meypporul', '?code=unrelated', ''), 'Protected routes are not reclassified as root callbacks.');
+  assert(!humanizeAuthError({message:'unexpected sensitive provider response'}).includes('sensitive'), 'Unknown provider errors are not reflected to the UI.');
+}
 
 // ============================================================================
 // Fake Supabase auth (mocks all external network interaction)

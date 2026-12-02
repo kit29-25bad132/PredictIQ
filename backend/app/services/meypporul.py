@@ -12,10 +12,9 @@ from statistics import median
 from typing import Any
 import hashlib
 import os
-import json
-from functools import lru_cache
 from pathlib import Path
-from uuid import uuid4
+from io import BytesIO
+from threading import RLock
 
 
 DEFAULT_BOUNDS = {
@@ -127,24 +126,41 @@ def assess(payload: dict[str, Any]) -> dict[str, Any]:
 RESEARCH_MODEL_SHA256 = "263e74c3a7fbb59dc2a0de17cc883bff64bf8139cdf4815ed46f13d63767f43b"
 RESEARCH_LABELS = ["Neither abnormal", "Measurement only", "Machine only", "Both abnormal"]
 
-@lru_cache(maxsize=4)
-def _trusted_bundle(path: str, digest: str):
-    import joblib
-    import sklearn
-    bundle = joblib.load(path)
-    if bundle.get("version") != sklearn.__version__:
-        raise ValueError("Installed scikit-learn version is incompatible with the approved research model.")
-    return bundle
+class ResearchUnavailable(RuntimeError):
+    """Safe public error; never includes local filenames or library internals."""
+
+_MODEL_LOCK = RLock()
+_MODEL_CACHE: dict[str, Any] = {}
 
 def _approved_bundle() -> tuple[Any, str]:
     path = os.getenv("MEYPPORUL_MODEL_PATH", "")
     if not path:
-        raise ValueError("Research model is not configured; set an approved MEYPPORUL_MODEL_PATH for local research mode.")
-    with open(path, "rb") as handle:
-        digest = hashlib.sha256(handle.read()).hexdigest()
+        raise ResearchUnavailable("Research model is not configured; set an approved MEYPPORUL_MODEL_PATH for local research mode.")
+    try:
+        contents = Path(path).expanduser().resolve(strict=True).read_bytes()
+    except OSError as exc:
+        raise ResearchUnavailable("Research model is unavailable. Check MEYPPORUL_MODEL_PATH and file permissions.") from exc
+    digest = hashlib.sha256(contents).hexdigest()
     if digest != RESEARCH_MODEL_SHA256:
-        raise ValueError("Research model checksum does not match the approved December 1 artifact.")
-    return _trusted_bundle(path, digest), digest
+        raise ResearchUnavailable("Research model checksum does not match the approved December 1 artifact.")
+    with _MODEL_LOCK:
+        if digest not in _MODEL_CACHE:
+            try:
+                import joblib
+                import sklearn
+            except ImportError as exc:
+                raise ResearchUnavailable("Research dependencies are unavailable in this Python environment.") from exc
+            if sklearn.__version__ != "1.8.0":
+                raise ResearchUnavailable("Research inference requires scikit-learn 1.8.0.")
+            # Deserialize the exact bytes checked above, not a mutable path.
+            try:
+                bundle = joblib.load(BytesIO(contents))
+                if bundle["version"] != sklearn.__version__ or list(bundle["clf"].classes_) != [0, 1, 2, 3]:
+                    raise ValueError("Incompatible bundle")
+            except Exception as exc:
+                raise ResearchUnavailable("The approved research model could not be loaded.") from exc
+            _MODEL_CACHE[digest] = bundle
+        return _MODEL_CACHE[digest], digest
 
 def research_infer(payload: dict[str, Any]) -> dict[str, Any]:
     """Run only the trusted synthetic model on its 48x4 normalized contract.
@@ -159,24 +175,55 @@ def research_infer(payload: dict[str, Any]) -> dict[str, Any]:
     if not (isinstance(context, list) and len(context) == 2 and all(isinstance(v, (int, float)) and isfinite(float(v)) for v in context)):
         raise ValueError("Research inference requires normalized [load, speed] context.")
     import numpy as np
+    if payload.get("units", "synthetic_normalized") != "synthetic_normalized":
+        raise ValueError("Only synthetic normalized observations are supported by this research model.")
+    if any(v is not None and (type(v) not in (int, float) or not isfinite(v)) for row in signals for v in row):
+        raise ValueError("Signals require finite numbers or null for missing observations.")
     bundle, digest = _approved_bundle()
     x = np.asarray(signals, dtype=float)[None, :, :]
     c = np.asarray(context, dtype=float)[None, :]
+    if any(np.isfinite(x[0, :, j]).sum() < 24 or
+           not np.isfinite(x[0, :24, j]).any() or not np.isfinite(x[0, 24:, j]).any() or
+           not np.isfinite(np.diff(x[0, :, j])).any() for j in range(4)):
+        raise ValueError("Insufficient observations: require at least 24 valid samples per channel, both half-windows and adjacent valid samples.")
     mu, sd, missing = np.nanmean(x, axis=1), np.nanstd(x, axis=1), np.isnan(x).mean(axis=1)
     residual = mu - bundle["reg"].predict(c)
     trend = np.nanmean(x[:, 24:, :], axis=1) - np.nanmean(x[:, :24, :], axis=1)
     delta = np.nanmedian(np.abs(np.diff(x, axis=1)), axis=1)
     features = np.nan_to_num(np.c_[mu, sd, missing, c, residual, trend, delta])
-    raw = bundle["clf"].predict_proba(features)[0]
+    with _MODEL_LOCK:
+        raw = bundle["clf"].predict_proba(features)[0]
     scaled = np.exp(np.log(np.clip(raw, 1e-12, 1)) / bundle["t"]); probabilities = scaled / scaled.sum()
     within = bool(((c >= bundle["lo"]) & (c <= bundle["hi"])).all())
     conformal = np.flatnonzero(1 - probabilities <= bundle["q"])
     accepted = bool(within and probabilities.max() >= bundle["cut"] and len(conformal) == 1)
+    reasons = []
+    if not within: reasons.append("OUTSIDE_OPERATING_ENVELOPE")
+    if probabilities.max() < bundle["cut"]: reasons.append("LOW_CONFIDENCE")
+    if len(conformal) != 1: reasons.append("AMBIGUOUS_PREDICTION_SET")
+    channels = ["temperature_proxy", "vibration_proxy", "current_proxy", "speed_proxy"]
+    evidence = [{"channel": name, "mean": float(mu[0, j]), "standard_deviation": float(sd[0, j]),
+                 "missing_fraction": float(missing[0, j]), "contextual_residual": float(residual[0, j]),
+                 "half_window_difference": float(trend[0, j]), "median_absolute_increment": float(delta[0, j])}
+                for j, name in enumerate(channels)]
     return {"mode": "synthetic_research_inference", "research_model_used": True,
-            "model": {"seed": bundle["seed"], "sklearn_version": bundle["version"], "artifact_sha256": digest},
+            "model": {"version": "dec01-evidence-rf-20261201", "seed": bundle["seed"], "sklearn_version": bundle["version"], "artifact_sha256": digest},
             "assessment": RESEARCH_LABELS[int(probabilities.argmax())] if accepted else "Unresolved / abstain",
             "accepted": accepted, "probabilities": dict(zip(RESEARCH_LABELS, [float(x) for x in probabilities])),
-            "assurance": {"within_training_envelope": within, "confidence_threshold": float(bundle["cut"]), "singleton_conformal_set": len(conformal) == 1},
+            "marginals": {"machine_abnormality": float(probabilities[2] + probabilities[3]),
+                          "measurement_abnormality": float(probabilities[1] + probabilities[3])},
+            "assurance": {"status": "ACCEPTED_FOR_ENGINEERING_REVIEW" if accepted else "VERIFICATION_REQUIRED",
+                          "reason_codes": reasons, "within_training_envelope": within,
+                          "confidence_threshold": float(bundle["cut"]), "max_probability": float(probabilities.max()),
+                          "singleton_conformal_set": len(conformal) == 1,
+                          "prediction_set": [RESEARCH_LABELS[i] for i in conformal]},
+            "context": {"load": float(c[0, 0]), "speed": float(c[0, 1]), "training_min": bundle["lo"].tolist(), "training_max": bundle["hi"].tolist()},
+            "evidence": evidence,
+            "cea": {"supporting": ["Probabilities are derived from 26 measured/derived features and the trusted calibrated classifier."],
+                    "conflicting": ["Operating context is outside the reference training envelope."] if not within else [],
+                    "missing": ["Independent reference observations with a validated relationship to these normalized signals."],
+                    "limitations": ["Residuals and correlations are indicators, not causal proof.", "An accepted assessment still requires engineering review."]},
+            "aer": aer_recommendation(probabilities, reasons),
             "limitations": ["Synthetic normalized research input only; not valid for arbitrary physical-unit telemetry.", "Acceptance is advisory, not a confirmed physical diagnosis."]}
 
 def research_scenario(case: int) -> dict[str, Any]:
@@ -207,28 +254,60 @@ def research_scenario(case: int) -> dict[str, Any]:
     index = int(np.flatnonzero(~((context>=bundle['lo'])&(context<=bundle['hi'])).all(1))[0]) if case == 4 else int(np.flatnonzero(labels==case)[0])
     return {"scenario_id": case, "name": ["Normal operation","Measurement abnormality only","Machine abnormality only","Combined abnormality","Unsupported operating conditions"][case],
             "description": "Synthetic normalized research data; not live asset telemetry.",
-            "inference_input": {"normalized_signals": X[index].tolist(), "normalized_context": context[index].tolist()},
+            "inference_input": {"units": "synthetic_normalized", "normalized_signals": [[float(v) if np.isfinite(v) else None for v in row] for row in X[index]], "normalized_context": context[index].tolist()},
             "ground_truth": RESEARCH_LABELS[int(labels[index])]}
 
-def submit_verification(assessment: dict[str, Any], verification: dict[str, Any]) -> dict[str, Any]:
-    """Record supplied provenance without inventing an independent measurement."""
-    if not isinstance(verification.get("provenance"), str) or not verification["provenance"].strip():
-        raise ValueError("Verification provenance is required.")
-    value = verification.get("value")
-    if value is not None and (not isinstance(value, (int,float)) or not isfinite(float(value))):
-        raise ValueError("Verification value must be a finite number when supplied.")
-    updated = dict(assessment)
-    updated["verification"] = {"supplied": verification, "review_status": "PENDING_ENGINEER_REVIEW",
-                               "limitation": "Supplied verification is not independently authenticated by the system."}
-    updated["assurance_status"] = "VERIFICATION_REQUIRES_ENGINEER_REVIEW"
-    return updated
+def aer_recommendation(probabilities, reasons):
+    """Original review_benchmark expected entropy reduction minus 0.08 * cost.
 
-def persist_investigation(record: dict[str, Any]) -> dict[str, Any]:
-    """Opt-in local JSONL storage; absence is explicit rather than ephemeral."""
-    destination = os.getenv("MEYPPORUL_RESEARCH_STORE", "")
-    if not destination:
-        raise ValueError("Local investigation storage is not configured; set MEYPPORUL_RESEARCH_STORE to an approved JSONL path.")
-    item = {"investigation_id": str(uuid4()), "created_at": datetime.now(timezone.utc).isoformat(), "review_status": "PENDING_ENGINEER_REVIEW", **record}
-    path = Path(destination); path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as handle: handle.write(json.dumps(item, allow_nan=False) + "\n")
-    return {"investigation_id": item["investigation_id"], "storage": "LOCAL_JSONL", "review_status": item["review_status"]}
+    Ranking assumptions are reproduced; they are not used to recalibrate
+    arbitrary user observations or to manufacture a reference measurement.
+    """
+    import numpy as np
+    from scipy.stats import entropy
+    likelihoods = [np.array([[.9,.1],[.9,.1],[.1,.9],[.1,.9]]),
+                   np.array([[.92,.08],[.08,.92],[.92,.08],[.08,.92]]), np.eye(4)*.8+.05]
+    actions = ["Independent machine reference", "Independent measurement-chain check", "Combined reference checks"]
+    ranking = []
+    for action, likelihood, cost in zip(actions, likelihoods, [1., 1., 2.5]):
+        joint = np.asarray(probabilities)[:, None] * likelihood
+        weights = joint.sum(0)
+        posterior = joint / np.maximum(weights, 1e-12)
+        gain = float(entropy(probabilities) - np.dot(weights, entropy(posterior, axis=0)))
+        ranking.append({"action": action, "expected_entropy_reduction_nats": gain, "assumed_cost": cost, "score": gain-.08*cost})
+    selected = max(ranking, key=lambda item: item["score"])
+    return {"recommended_action": selected["action"], "ranking": ranking,
+            "why": "Resolve " + ", ".join(reasons) if reasons else "Check competing hypotheses before interpreting a supported model assessment.",
+            "assumptions": "Original synthetic AER likelihoods and arbitrary costs; no empirical reference-instrument validation. No observation has been generated."}
+
+
+def submit_verification(scenario_id: int, verification: dict[str, Any]) -> dict[str, Any]:
+    """Recompute from trusted scenario; preserve uncertainty without a validated
+    likelihood linking free-text/reference values to this research classifier.
+    """
+    from copy import deepcopy
+    from backend.app.schemas.meypporul import VerificationObservation
+    observation = VerificationObservation.model_validate(verification).model_dump()
+    initial = research_infer(research_scenario(scenario_id)["inference_input"])
+    updated = deepcopy(initial)
+    updated["accepted"] = False
+    updated["assessment"] = "Unresolved / verification requires review"
+    updated["assurance"]["status"] = "VERIFICATION_REQUIRED"
+    updated["assurance"]["reason_codes"] = list(dict.fromkeys(initial["assurance"]["reason_codes"] + ["UNVALIDATED_VERIFICATION_MAPPING"]))
+    if observation["outcome"] == "DISPUTES":
+        updated["assurance"]["reason_codes"].append("CONFLICTING_EVIDENCE")
+        updated["cea"]["conflicting"].append("Submitted observation disputes the assessment: " + observation["observation"])
+    elif observation["outcome"] == "CORROBORATES":
+        updated["cea"]["supporting"].append("User reports corroboration (unverified): " + observation["observation"])
+    else:
+        updated["cea"]["missing"].append("Submitted evidence is inconclusive.")
+    channel = next((item for item in initial["evidence"] if item["channel"] == observation["channel"]), None)
+    comparison = None
+    if channel and observation["reference_value"] is not None:
+        comparison = {"signal_mean": channel["mean"], "reference_value": observation["reference_value"],
+                      "difference": channel["mean"] - observation["reference_value"],
+                      "interpretation": "Normalized difference only; no validated acceptance tolerance or causal conclusion."}
+    updated["aer"] = aer_recommendation(list(initial["probabilities"].values()), updated["assurance"]["reason_codes"])
+    return {"scenario_id": scenario_id, "initial_assessment": initial, "updated_assessment": updated,
+            "verification": observation, "comparison": comparison, "review_status": "PENDING_ENGINEER_REVIEW",
+            "explanation": "Evidence was recorded and conflicts reconsidered. Model probabilities remain unchanged because no validated likelihood maps this supplied observation to the trained model. Human review cannot confirm a physical fault."}

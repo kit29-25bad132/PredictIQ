@@ -22,6 +22,7 @@ import { getSupabase, getSupabaseConfigError, SUPABASE_CONFIG_ERROR } from '../l
 import api, { OrganizationSummary } from '../services/api';
 import { WorkspaceInitializer } from '../lib/workspaceInit';
 import type { WorkspaceState } from '../lib/workspaceInit';
+import { prepareGoogleRedirect } from '../lib/authGuard';
 
 interface AuthContextValue {
   status: AuthStatus;
@@ -147,10 +148,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const signInWithGoogle = useCallback(
-    () =>
-      manager
-        ? manager.signInWithGoogle(buildRedirectUrl('/auth/callback'))
-        : Promise.resolve({ ok: false, error: SUPABASE_CONFIG_ERROR }),
+    async () => {
+      if (!manager) return { ok: false, error: SUPABASE_CONFIG_ERROR };
+      try {
+        return await manager.signInWithGoogle(prepareGoogleRedirect(
+          window.location.origin, window.location.search, window.sessionStorage,
+        ));
+      } catch {
+        return { ok: false, error: 'Could not start Google sign-in. Allow browser storage and try again.' };
+      }
+    },
     [manager]
   );
 

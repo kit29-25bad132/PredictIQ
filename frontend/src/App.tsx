@@ -30,7 +30,7 @@ import ResetPasswordPage from './pages/auth/ResetPasswordPage';
 import AuthCallbackPage from './pages/auth/AuthCallbackPage';
 import DemoDashboard from './components/DemoDashboard';
 import { isPublicDemoPath } from './lib/demoMode';
-import { buildSignInPath, resolvePostSignInPath } from './lib/authGuard';
+import { buildSignInPath, resolvePostSignInPath, consumeOAuthReturnPath, isRootAuthCallback } from './lib/authGuard';
 import { isCurrentOrganizationRequest } from './lib/organizationState';
 import { isOrganizationAccessError } from './services/api';
 import { Menu, AlertOctagon, CheckCircle2, AlertTriangle, RefreshCw } from 'lucide-react';
@@ -126,7 +126,8 @@ function MainAppContent() {
       path === '/alerts' ||
       path === '/feedback' ||
       path === '/sensor-data' ||
-      path === '/settings'
+      path === '/settings' ||
+      path === '/meypporul'
     ) {
       setCurrentRoute('workbench');
       const tabName = path.substring(1) as NavTab;
@@ -194,7 +195,11 @@ function MainAppContent() {
 
   // Successful sign-in: return to the originally requested destination.
   const handleAuthSuccess = useCallback(() => {
-    navigateToPath(resolvePostSignInPath(window.location.search));
+    let destination = resolvePostSignInPath(window.location.search);
+    if (window.location.pathname === '/auth/callback' || window.location.pathname === '/callback') {
+      try { destination = consumeOAuthReturnPath(window.sessionStorage); } catch { destination = '/dashboard'; }
+    }
+    navigateToPath(destination);
   }, [navigateToPath]);
 
   const handleSignOut = useCallback(async () => {
@@ -559,7 +564,7 @@ function MainAppContent() {
             />
           )}
 
-          {activeTab === 'meypporul' && <MeypporulPage />}
+          {activeTab === 'meypporul' && <MeypporulPage key={`${workspace.id}:${user?.id}`} />}
 
           {activeTab === 'settings' && (
             <SettingsPage machines={machines} />
@@ -614,6 +619,9 @@ function MainAppContent() {
 }
 
 export function App() {
+  if (isRootAuthCallback(window.location.pathname, window.location.search, window.location.hash)) {
+    window.history.replaceState(window.history.state, '', '/auth/callback' + window.location.search + window.location.hash);
+  }
   // PUBLIC_DEMO_MODE: a dedicated public route that never mounts AuthProvider,
   // never restores a Supabase session and never initializes an organization
   // workspace. Refreshing /demo re-enters this branch.

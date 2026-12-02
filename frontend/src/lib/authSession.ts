@@ -108,7 +108,7 @@ export function humanizeAuthError(error: AuthErrorLike | null | undefined): stri
   if (message.includes('database error') || message.includes('smtp')) {
     return 'The authentication service could not complete the request. Please try again later.';
   }
-  return error.message || 'Something went wrong. Please try again.';
+  return 'Authentication could not be completed. Please try again.';
 }
 
 export type AuthCallbackOutcome =
@@ -323,7 +323,7 @@ export class AuthSessionManager {
       if (error) return { ok: false, error: humanizeAuthError(error as AuthErrorLike) };
       return { ok: true };
     } catch (err: any) {
-      return { ok: false, error: err?.message || 'Could not complete the sign-in callback.' };
+      return { ok: false, error: 'Could not complete the sign-in callback. Please start sign-in again on this device and origin.' };
     }
   }
 
@@ -339,7 +339,7 @@ export class AuthSessionManager {
       if (error) return { ok: false, error: humanizeAuthError(error) };
       return { ok: true };
     } catch (err: any) {
-      return { ok: false, error: err?.message || 'Could not complete the sign-in callback.' };
+      return { ok: false, error: 'Could not complete the sign-in callback. Please start sign-in again on this device and origin.' };
     }
   }
 
@@ -366,7 +366,7 @@ export class AuthSessionManager {
       try {
         listener(this.status, this.user);
       } catch (err) {
-        console.warn('[Auth] listener error:', err);
+        console.warn('[Auth] listener failed.');
       }
     });
   }

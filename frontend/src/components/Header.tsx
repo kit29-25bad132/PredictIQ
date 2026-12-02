@@ -69,6 +69,8 @@ export const Header: React.FC<HeaderProps> = ({
         return 'Sensor Ingestion & PostgreSQL Studio';
       case 'settings':
         return 'System Status';
+      case 'meypporul':
+        return 'MEYPPORUL Investigation';
       default:
         return 'Predict IQ Dashboard';
     }

@@ -40,9 +40,37 @@ export function resolvePostSignInPath(search: string | undefined | null): string
   if (!search) return '/dashboard';
   const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
   const next = params.get('next');
-  if (!next || !next.startsWith('/') || next.startsWith('//')) return '/dashboard';
-  if (next.startsWith('/signin') || next.startsWith('/signup')) return '/dashboard';
-  return next;
+  return safeReturnPath(next);
+}
+
+export function safeReturnPath(next: string | null | undefined): string {
+  if (!next || !next.startsWith('/') || next.startsWith('//') || /[\\\x00-\x20]/.test(next)) return '/dashboard';
+  const url = new URL(next, 'https://local.invalid');
+  if (url.origin !== 'https://local.invalid' || isPublicAuthRoute(url.pathname)) return '/dashboard';
+  return url.pathname + url.search + url.hash;
+}
+
+const OAUTH_RETURN_KEY = 'predictiq-oauth-return';
+type ReturnStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/** Fixed allow-listed callback; return destination stays in this tab/origin. */
+export function prepareGoogleRedirect(origin: string, search: string, storage: ReturnStorage): string {
+  storage.setItem(OAUTH_RETURN_KEY, resolvePostSignInPath(search));
+  return new URL('/auth/callback', origin).href;
+}
+
+export function consumeOAuthReturnPath(storage: ReturnStorage): string {
+  const path = storage.getItem(OAUTH_RETURN_KEY);
+  storage.removeItem(OAUTH_RETURN_KEY);
+  return safeReturnPath(path);
+}
+
+/** Recover legacy Site URL callbacks before Supabase consumes their parameters. */
+export function isRootAuthCallback(pathname: string, search: string, hash: string): boolean {
+  if (pathname !== '/') return false;
+  const query = new URLSearchParams(search);
+  const fragment = new URLSearchParams(hash.replace(/^#/, ''));
+  return query.has('code') || query.has('error') || fragment.has('error');
 }
 
 /** Sign-in / sign-up routes themselves stay public. */
