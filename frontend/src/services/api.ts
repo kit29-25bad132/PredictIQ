@@ -512,6 +512,13 @@ class PredictIQApiService {
       method: 'POST',
     });
   }
+
+  public async assessMeypporul(payload: Record<string, unknown>): Promise<any> {
+    return this.fetchJson<any>('/meypporul/assess', { method: 'POST', body: JSON.stringify(payload) });
+  }
+  public async getMeypporulScenario(caseId: number): Promise<any> { return this.fetchJson<any>(`/meypporul/research-scenarios/${caseId}`); }
+  public async inferMeypporulResearch(payload: Record<string, unknown>): Promise<any> { return this.fetchJson<any>('/meypporul/research-infer', { method: 'POST', body: JSON.stringify(payload) }); }
+  public async submitMeypporulVerification(payload: Record<string, unknown>): Promise<any> { return this.fetchJson<any>('/meypporul/verification', { method: 'POST', body: JSON.stringify(payload) }); }
 }
 
 export const api = new PredictIQApiService();

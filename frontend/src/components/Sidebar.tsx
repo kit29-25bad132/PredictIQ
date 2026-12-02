@@ -13,6 +13,7 @@ import {
   Radio,
   ShieldCheck,
   ClipboardCheck,
+  Microscope,
   Globe,
 } from 'lucide-react';
 
@@ -27,6 +28,7 @@ export type NavTab =
   | 'alerts'
   | 'feedback'
   | 'sensor-data'
+  | 'meypporul'
   | 'settings';
 
 interface SidebarProps {
@@ -118,6 +120,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Sensor Data',
       icon: Database,
       badge: null,
+    },
+    {
+      id: 'meypporul' as NavTab,
+      label: 'MEYPPORUL Lab',
+      icon: Microscope,
+      badge: 'LAB',
+      badgeColor: 'purple',
     },
     {
       id: 'settings' as NavTab,

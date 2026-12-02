@@ -15,6 +15,7 @@ import AlertsPage from './pages/AlertsPage';
 import FeedbackPage from './pages/FeedbackPage';
 import SensorDataPage from './pages/SensorDataPage';
 import SettingsPage from './pages/SettingsPage';
+import MeypporulPage from './pages/MeypporulPage';
 import ManualSensorModal from './components/ManualSensorModal';
 import AddMachineModal from './components/AddMachineModal';
 import { AlarmProvider, useAlarm } from './context/AlarmContext';
@@ -54,6 +55,7 @@ const WORKBENCH_TABS: string[] = [
   'alerts',
   'feedback',
   'sensor-data',
+  'meypporul',
   'settings',
 ];
 
@@ -556,6 +558,8 @@ function MainAppContent() {
               onSelectMachine={handleSelectMachine}
             />
           )}
+
+          {activeTab === 'meypporul' && <MeypporulPage />}
 
           {activeTab === 'settings' && (
             <SettingsPage machines={machines} />

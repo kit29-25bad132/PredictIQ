@@ -35,7 +35,7 @@ from backend.app.db.models import (
     MaintenanceRecord,
     SensorReading,
 )
-from backend.app.api import alerts, machines, maintenance, predictions, sensors, feedback, health, assistant, simulation, user, organizations, demo_sessions, public_demo
+from backend.app.api import alerts, machines, maintenance, predictions, sensors, feedback, health, assistant, simulation, user, organizations, demo_sessions, public_demo, meypporul
 
 settings = get_settings()
 
@@ -86,6 +86,7 @@ app.include_router(demo_sessions.router, prefix="/api")
 # Unauthenticated, read-only, demo-organization-scoped. Mounted separately from
 # every authenticated router; it never shares their dependencies.
 app.include_router(public_demo.router, prefix="/api")
+app.include_router(meypporul.router, prefix="/api")
 
 
 def _liveness_db():
