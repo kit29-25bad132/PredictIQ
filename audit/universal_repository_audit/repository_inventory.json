@@ -1,0 +1,1 @@
+{"snapshot":"3688d72c4dd016ca3381b0d96af8532e4c6ca34f","tracked_total":234,"groups":{"backend":87,"frontend":70,"firmware":23,"deploy":21,"docs":18,"ml":10,"github":2,"root":3},"excluded_trees":[".venv","frontend/node_modules","firmware/**/.pio",".git"]}

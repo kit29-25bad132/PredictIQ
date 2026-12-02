@@ -1,0 +1,1 @@
+{"edges":[["firmware","FastAPI /api"],["frontend","FastAPI /api"],["FastAPI","SQLAlchemy"],["SQLAlchemy","PostgreSQL"],["sensor ingest","health_engine"],["health_engine","alerts"],["health_engine","prediction_service"],["feedback","ml.train"]]}

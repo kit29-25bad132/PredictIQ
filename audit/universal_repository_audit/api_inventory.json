@@ -1,0 +1,1 @@
+{"base_prefix":"/api","route_modules":["alerts","assistant","auth","demo_sessions","feedback","health","machines","maintenance","operator","organizations","predictions","public_demo","sensors","simulation","user"],"note":"Route decorator inventory in 10_COMPLETE_API_REFERENCE.md; full parameter-level reference remains partial."}

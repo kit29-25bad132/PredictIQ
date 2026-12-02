@@ -1,0 +1,1 @@
+{"engine":"PostgreSQL","orm":"SQLAlchemy","migration_revisions":["001","002","003","004","005","006","007","008","009","010"],"tables":["organizations","organization_memberships","machines","demo_sessions","devices","sensor_readings","maintenance_records","predictions","alerts","feedback_records","simulation_configs"]}

@@ -1,0 +1,36 @@
+{
+  "audit_date": "2026-12-02",
+  "repository": {
+    "branch": "main",
+    "commit": "738288a88f02c8758383dd7539ae40b5d62a3a40",
+    "tracked_files": 240
+  },
+  "historical_audit": {
+    "date": "2026-11-26",
+    "commit": "3688d72c4dd016ca3381b0d96af8532e4c6ca34f",
+    "preserved": true
+  },
+  "active_demo_path": [
+    "Wokwi ESP32-S3",
+    "VS Code Wokwi bundled private network",
+    "host.wokwi.internal:9000",
+    "local PredictIQ gateway",
+    "Render backend",
+    "Supabase PostgreSQL"
+  ],
+  "verification": {
+    "frontend_lint": "passed",
+    "frontend_proxy_tests": "passed: 13/13",
+    "frontend_build": "blocked: Windows EPERM spawning esbuild",
+    "backend_tests": "blocked: local Python 3.14 missing PyJWT; 19 collection errors",
+    "historical_wokwi_runtime": "heartbeat 200 and telemetry 201 through bundled gateway"
+  },
+  "non_claims": [
+    "physical hardware validation",
+    "trained model accuracy",
+    "calibrated failure probability",
+    "remaining useful life",
+    "offline durable telemetry",
+    "voice or named research subsystems"
+  ]
+}

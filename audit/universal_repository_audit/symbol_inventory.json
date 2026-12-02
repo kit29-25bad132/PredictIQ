@@ -1,0 +1,1 @@
+{"entrypoints":["backend.app.main:app","frontend/src/main.tsx","firmware/esp32/predict_iq_esp32.ino","firmware/wokwi/src/main.cpp"],"core_symbols":["Settings","Organization","Machine","Device","SensorReading","Prediction","Alert","FeedbackRecord","evaluate_reading","AIPredictionService","train_governed_model"]}

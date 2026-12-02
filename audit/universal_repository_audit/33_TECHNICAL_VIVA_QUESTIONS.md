@@ -1,0 +1,3 @@
+# Viva prompts
+
+1. What makes the health status deterministic? Maximum threshold severity. 2. Is the default risk output trained? No; physics-rule prototype. 3. What triggers prototype prediction? Complete WARNING/CRITICAL reading. 4. What is feedback for? Technician-provided ground truth and eventual gated training. 5. Is physical sensing validated? No; ESP32 pins/acquisition are placeholders. 6. How is tenant isolation modeled? organization IDs plus database constraints and scoped queries. 7. Does startup mutate schema? No. 8. Does firmware queue outages? No. 9. Does SHAP always run? No. 10. Does the system estimate RUL? No. See master report for detailed source-backed answers.

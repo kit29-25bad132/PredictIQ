@@ -1,0 +1,1 @@
+{"status":"partial","scope":"tracked first-party source and configuration","excluded":["dependency/vendor/generated/cache trees"],"limitations":["complete per-line ledger not produced","some frontend/test bodies only partially reviewed"]}

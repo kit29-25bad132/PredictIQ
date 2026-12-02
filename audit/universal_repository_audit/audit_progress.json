@@ -1,0 +1,1 @@
+{"status":"partial_complete","completed":["repository discovery","core backend static review","API route declaration inventory","health/prediction review","firmware review","report generation"],"remaining":["full per-line ledger","captured tests","Postgres migration test","runtime E2E","physical validation"]}
