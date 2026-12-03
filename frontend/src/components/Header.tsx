@@ -10,6 +10,9 @@ import {
 } from 'lucide-react';
 import { useAlarm } from '../context/AlarmContext';
 
+const runtimeMode = ((import.meta as any).env?.VITE_APP_MODE || 'connected').toString();
+const runtimeModeLabel = runtimeMode === 'offline' ? 'OFFLINE DEMO' : runtimeMode === 'production' ? 'ONLINE' : 'LOCAL CONNECTED';
+
 interface HeaderProps {
   activeTab: string;
   autoRefresh: boolean;
@@ -86,6 +89,9 @@ export const Header: React.FC<HeaderProps> = ({
         <div>
           <h1 className="text-base sm:text-lg font-bold text-white tracking-tight flex items-center gap-2">
             {getPageTitle()}
+            <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-cyan-300" title="Operating mode">
+              {runtimeModeLabel}
+            </span>
           </h1>
           <div className="hidden sm:flex items-center gap-2 text-xs text-slate-400">
             <span className="font-mono text-cyan-400">PREDICT IQ</span>
