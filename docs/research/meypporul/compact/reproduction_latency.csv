@@ -1,0 +1,5 @@
+trees,median_ms,p95_ms,n,scope
+30,2.4228500000000004,3.1084849999999995,100,"single precomputed feature row, warm calibrated prediction, n_jobs=1"
+60,4.02355,5.689604999999999,100,"single precomputed feature row, warm calibrated prediction, n_jobs=1"
+90,6.185600000000001,8.093855,100,"single precomputed feature row, warm calibrated prediction, n_jobs=1"
+120,8.363299999999999,10.26218,100,"single precomputed feature row, warm calibrated prediction, n_jobs=1"

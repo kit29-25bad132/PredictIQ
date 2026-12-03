@@ -1,0 +1,24 @@
+{
+  "seeds": {
+    "calibration": 20261301,
+    "development": 20261302,
+    "familiar_test": 20261303,
+    "shifted_test": 20261304
+  },
+  "sizes": [
+    30,
+    60,
+    90,
+    120
+  ],
+  "n_cal": 1500,
+  "n_dev": 2000,
+  "n_test_each": 2000,
+  "rule": "Smallest deterministic prefix of existing trees with development accuracy >= full-0.01, coverage >=0.79, accepted error <= full+0.01, both all-positive accepted sensitivities >= 0.95*full. No test selection.",
+  "gate": "Confidence only, not full original MEGDA gate; per-candidate temperature calibration and 20th percentile development confidence cutoff.",
+  "source_sha256": "263e74c3a7fbb59dc2a0de17cc883bff64bf8139cdf4815ed46f13d63767f43b",
+  "archive_sha256": "792f5db2895db6b976557a922c855b9567ca4944d71f802438291b87474aa9a4",
+  "python": "3.13.5",
+  "sklearn": "1.8.0",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41"
+}

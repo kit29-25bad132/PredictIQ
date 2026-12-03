@@ -1,0 +1,65 @@
+{
+  "selected_trees": 30,
+  "development": [
+    {
+      "trees": 30,
+      "bytes": 518780,
+      "temperature": 0.7371468973407812,
+      "cut": 0.715967532206075,
+      "accuracy": 0.867,
+      "macro_f1": 0.8666389838397781,
+      "coverage": 0.8,
+      "accepted_error": 0.064375,
+      "accepted": 1600,
+      "wrong_accepted": 103,
+      "machine_sensitivity_all": 0.7418073485600795,
+      "measurement_sensitivity_all": 0.7472081218274111,
+      "eligible": true
+    },
+    {
+      "trees": 60,
+      "bytes": 1051063,
+      "temperature": 0.7200059527144901,
+      "cut": 0.6990469118120299,
+      "accuracy": 0.87,
+      "macro_f1": 0.8695485616642641,
+      "coverage": 0.8,
+      "accepted_error": 0.06875,
+      "accepted": 1600,
+      "wrong_accepted": 110,
+      "machine_sensitivity_all": 0.7447864945382324,
+      "measurement_sensitivity_all": 0.7441624365482233,
+      "eligible": true
+    },
+    {
+      "trees": 90,
+      "bytes": 1583794,
+      "temperature": 0.6765379436073725,
+      "cut": 0.7148151736264081,
+      "accuracy": 0.869,
+      "macro_f1": 0.8685828156601906,
+      "coverage": 0.8,
+      "accepted_error": 0.069375,
+      "accepted": 1600,
+      "wrong_accepted": 111,
+      "machine_sensitivity_all": 0.7388282025819265,
+      "measurement_sensitivity_all": 0.7451776649746192,
+      "eligible": true
+    },
+    {
+      "trees": 120,
+      "bytes": 2116394,
+      "temperature": 0.6723623575547714,
+      "cut": 0.7142848212658756,
+      "accuracy": 0.871,
+      "macro_f1": 0.8704999596490595,
+      "coverage": 0.8,
+      "accepted_error": 0.068125,
+      "accepted": 1600,
+      "wrong_accepted": 109,
+      "machine_sensitivity_all": 0.7447864945382324,
+      "measurement_sensitivity_all": 0.7451776649746192,
+      "eligible": true
+    }
+  ]
+}
