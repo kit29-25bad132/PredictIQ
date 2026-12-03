@@ -54,6 +54,8 @@ deploy/nginx/certbot-webroot/
 # Temporary files
 *.tmp
 *.temp
+.pytest-*/
+.pytest*/
 
 # TLS certificates / private keys (deployment, never commit)
 deploy/nginx/certs/
