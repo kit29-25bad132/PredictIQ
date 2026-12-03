@@ -37,7 +37,7 @@ export const MaintenancePage: React.FC<MaintenancePageProps> = ({
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
 
   // New Record Form State
-  const [formMachineId, setFormMachineId] = useState<string>(machines[0]?.machine_id || 'M001');
+  const [formMachineId, setFormMachineId] = useState<string>(machines[0]?.machine_id || '');
   const [formComponent, setFormComponent] = useState<string>('Bearing');
   const [formIssue, setFormIssue] = useState<string>('');
   const [formAction, setFormAction] = useState<string>('');

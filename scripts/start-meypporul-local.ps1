@@ -19,6 +19,10 @@ $localPackages = Join-Path $repoRoot '.runtime\python'
 if (Test-Path -LiteralPath $localPackages -PathType Container) {
     $env:PYTHONPATH = $localPackages + [IO.Path]::PathSeparator + $env:PYTHONPATH
 }
+$researchPackages = Join-Path (Split-Path -Parent $repoRoot) 'Dec01_Conclave_Sprint\.runtime-py312'
+if (Test-Path -LiteralPath (Join-Path $researchPackages 'sklearn\__init__.py') -PathType Leaf) {
+    $env:PYTHONPATH = $researchPackages + [IO.Path]::PathSeparator + $env:PYTHONPATH
+}
 Push-Location $repoRoot
 try {
     & $Python -m uvicorn backend.app.main:app --host 127.0.0.1 --port $Port

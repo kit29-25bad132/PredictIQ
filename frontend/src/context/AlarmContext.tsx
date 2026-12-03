@@ -10,6 +10,7 @@ import {
 } from '../types';
 import audioAlarmService, { AudioState } from '../services/audioAlarmService';
 import api from '../services/api';
+import { useAuth } from './AuthContext';
 
 export const DEFAULT_THRESHOLDS: AlarmThresholds = {
   tempWarning: 45.0,    // °C (Normal: 25–45°C, Warning: 45–60°C)
@@ -59,6 +60,8 @@ export const AlarmProvider: React.FC<{
    */
   backendSync?: boolean;
 }> = ({ children, backendSync = true }) => {
+  const { status: authStatus, workspace, workspaceLoading } = useAuth();
+  const workspaceReady = backendSync && authStatus === 'authenticated' && !!workspace && !workspaceLoading;
   // 1. Thresholds state
   const [thresholds, setThresholds] = useState<AlarmThresholds>(() => {
     if (typeof window !== 'undefined') {
@@ -131,11 +134,11 @@ export const AlarmProvider: React.FC<{
 
   // Save incidents to localStorage on change (authenticated surfaces only).
   useEffect(() => {
-    if (!backendSync) return;
+    if (!workspaceReady) return;
     if (typeof window !== 'undefined') {
       localStorage.setItem(INCIDENTS_STORAGE_KEY, JSON.stringify(alarmIncidents.slice(0, 50)));
     }
-  }, [alarmIncidents, backendSync]);
+  }, [alarmIncidents, workspaceReady]);
 
   // Validation & Threshold update
   const updateThresholds = useCallback((newThresholds: Partial<AlarmThresholds>) => {
@@ -522,7 +525,7 @@ export const AlarmProvider: React.FC<{
   // Load backend alerts into incidents history
   useEffect(() => {
     // Read-only / demo surfaces must not query authenticated alert endpoints.
-    if (!backendSync) return;
+    if (!workspaceReady) return;
     const syncBackendAlerts = async () => {
       try {
         const backendAlerts = await api.getAlerts();
@@ -555,7 +558,7 @@ export const AlarmProvider: React.FC<{
       }
     };
     syncBackendAlerts();
-  }, [thresholds, backendSync]);
+  }, [thresholds, workspaceReady]);
 
   const value: AlarmContextType = {
     thresholds,

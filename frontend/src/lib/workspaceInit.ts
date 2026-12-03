@@ -125,15 +125,27 @@ export class WorkspaceInitializer {
     this.setState({ status: 'loading', workspace: null, options: [], error: null });
 
     try {
-      const saved = this.deps.storage.getItem(workspaceStorageKey(userId));
-      const workspace = await this.deps.fetchWorkspace(saved);
+      const storageKey = workspaceStorageKey(userId);
+      const saved = this.deps.storage.getItem(storageKey);
+      let workspace: OrganizationSummary;
+      try {
+        workspace = await this.deps.fetchWorkspace(saved);
+      } catch (error) {
+        // A selection persisted by an older database/session is only a hint.
+        // Discard it once on a server-authoritative 404, then resolve the
+        // current memberships without inventing or selecting a tenant.
+        const status = (error as { status?: unknown } | null)?.status;
+        if (!saved || status !== 404) throw error;
+        this.deps.storage.removeItem(storageKey);
+        workspace = await this.deps.fetchWorkspace(null);
+      }
       if (!this.isCurrent(userId, generation)) return;
       if (!workspace || !workspace.id) {
         throw new Error('Workspace response was incomplete.');
       }
       this.ownerId = userId;
       this.deps.selectWorkspace(workspace.id);
-      this.deps.storage.setItem(workspaceStorageKey(userId), workspace.id);
+      this.deps.storage.setItem(storageKey, workspace.id);
       this.setState({ status: 'ready', workspace, options: [], error: null });
     } catch (error) {
       // Stale failures (previous user / superseded request) must not surface.

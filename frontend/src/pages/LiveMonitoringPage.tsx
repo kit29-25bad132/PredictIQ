@@ -91,6 +91,7 @@ export const LiveMonitoringPage: React.FC<LiveMonitoringPageProps> = ({
   const [packetLogs, setPacketLogs] = useState<
     Array<{ id: string; time: string; text: string; source: string; status: 'CRITICAL' | 'WARNING' | 'OK' }>
   >([]);
+  const lastPacketKeyRef = useRef<string | null>(null);
 
   // Telemetry buffer: frozen snapshot if paused, otherwise live buffer from SimulationContext
   const activeWaveBuffer = useMemo(() => {
@@ -101,6 +102,11 @@ export const LiveMonitoringPage: React.FC<LiveMonitoringPageProps> = ({
   useEffect(() => {
     if (activeWaveBuffer.length === 0) return;
     const latest = activeWaveBuffer[activeWaveBuffer.length - 1];
+    const packetKey = `${activeMachineId}:${latest.timestamp}:${latest.index}`;
+    // Polling can re-render the same latest point several times. Only append
+    // a log entry when the telemetry identity actually advances.
+    if (lastPacketKeyRef.current === packetKey) return;
+    lastPacketKeyRef.current = packetKey;
     const isCrit =
       latest.status_temp === 'CRITICAL' ||
       latest.status_vibration === 'CRITICAL' ||
@@ -114,7 +120,7 @@ export const LiveMonitoringPage: React.FC<LiveMonitoringPageProps> = ({
 
     setPacketLogs((prev) => [
       {
-        id: `PKT-${Date.now()}-${latest.index}`,
+        id: `PKT-${activeMachineId}-${latest.timestamp}-${latest.index}`,
         time: latest.time,
         text: `[${isSimulationMode ? 'SIMULATION' : 'POSTGRESQL'}] ${activeMachineId} -> Temp: ${latest.temperature}°C, Vib: ${latest.vibration} m/s², Curr: ${latest.current}A, RPM: ${latest.rpm} (${activeConfig.simulation_mode.toUpperCase()})`,
         source: isSimulationMode ? 'SIMULATED / DYNAMIC_CONFIG' : 'ESP32_HARDWARE',

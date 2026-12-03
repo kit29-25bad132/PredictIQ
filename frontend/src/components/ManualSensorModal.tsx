@@ -19,7 +19,7 @@ export const ManualSensorModal: React.FC<ManualSensorModalProps> = ({
   onDataSubmitted,
 }) => {
   const [selectedMachineId, setSelectedMachineId] = useState<string>(
-    initialMachineId || (machines.length > 0 ? machines[0].machine_id : 'M001')
+    initialMachineId || (machines.length > 0 ? machines[0].machine_id : '')
   );
   const [temperature, setTemperature] = useState<number>(72.4);
   const [vibration, setVibration] = useState<number>(3.8);

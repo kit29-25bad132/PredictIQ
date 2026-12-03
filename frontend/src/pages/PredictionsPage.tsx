@@ -46,7 +46,7 @@ export const PredictionsPage: React.FC<PredictionsPageProps> = ({
   demoMode = false,
 }) => {
   const [selectedMachineId, setSelectedMachineId] = useState<string>(
-    machines.length > 0 ? machines[0].machine_id : 'M001'
+    machines.length > 0 ? machines[0].machine_id : ''
   );
   const [activePrediction, setActivePrediction] = useState<Prediction | null>(null);
   const [modelStatus, setModelStatus] = useState<ModelStatus | null>(null);

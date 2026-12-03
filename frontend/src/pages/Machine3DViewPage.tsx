@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Machine, SensorReading, Alert, Prediction } from '../types';
-import api from '../services/api';
+import api, { ApiError } from '../services/api';
 import { useAlarm } from '../context/AlarmContext';
 import Machine3DCanvas, { ViewMode, SelectedComponent } from '../components/Machine3DCanvas';
 import {
@@ -66,7 +66,7 @@ export const Machine3DViewPage: React.FC<Machine3DViewPageProps> = ({
     if (initialMachineId && machines.some((m) => m.machine_id === initialMachineId)) {
       return initialMachineId;
     }
-    return machines.length > 0 ? machines[0].machine_id : 'M001';
+    return machines.length > 0 ? machines[0].machine_id : '';
   });
 
   const activeMachine = useMemo(() => {
@@ -86,6 +86,8 @@ export const Machine3DViewPage: React.FC<Machine3DViewPageProps> = ({
   const [historyRange, setHistoryRange] = useState<'1h' | '6h' | '24h' | '7d'>('1h');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isLiveConnected, setIsLiveConnected] = useState<boolean>(true);
+  const [telemetryStatus, setTelemetryStatus] = useState<'loading' | 'available' | 'no-reading' | 'error'>('loading');
+  const noReadingRetryAtRef = useRef(0);
 
   // AI Maintenance Assistant Chat State
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
@@ -102,13 +104,15 @@ export const Machine3DViewPage: React.FC<Machine3DViewPageProps> = ({
   // Fetch real machine telemetry from backend API
   const fetchMachineData = useCallback(async () => {
     if (!selectedMachineId) return;
+    if (telemetryStatus === 'no-reading' && Date.now() < noReadingRetryAtRef.current) return;
 
     try {
       // 1. Fetch latest real telemetry
-      const latest = await api.getLatestSensorData(selectedMachineId).catch(() => null);
+      const latest = await api.getLatestSensorData(selectedMachineId);
       if (latest && typeof latest.temperature === 'number') {
         setLatestReading(latest);
         setIsLiveConnected(true);
+        setTelemetryStatus('available');
       }
 
       // 2. Fetch real prediction
@@ -130,9 +134,29 @@ export const Machine3DViewPage: React.FC<Machine3DViewPageProps> = ({
         setActiveAlerts(alerts);
       }
     } catch (err) {
+      if (err instanceof ApiError && err.status === 404 && /no real sensor reading/i.test(err.message)) {
+        setLatestReading(null);
+        setHistoryReadings([]);
+        setPrediction(null);
+        setActiveAlerts([]);
+        setIsLiveConnected(false);
+        setTelemetryStatus('no-reading');
+        noReadingRetryAtRef.current = Date.now() + 15000;
+        return;
+      }
+      setTelemetryStatus('error');
       console.warn('[3D View] Telemetry fetch error:', err);
     }
-  }, [selectedMachineId, historyRange]);
+  }, [selectedMachineId, historyRange, telemetryStatus]);
+
+  useEffect(() => {
+    setLatestReading(null);
+    setHistoryReadings([]);
+    setPrediction(null);
+    setActiveAlerts([]);
+    setTelemetryStatus('loading');
+    noReadingRetryAtRef.current = 0;
+  }, [selectedMachineId]);
 
   // Initial load and fast 1.5s live polling
   useEffect(() => {
@@ -365,6 +389,31 @@ export const Machine3DViewPage: React.FC<Machine3DViewPageProps> = ({
     };
     return map[selectedComponent] || null;
   }, [selectedComponent, rpmVal, tempVal, vibVal, currVal, thresholds]);
+
+  if (telemetryStatus === 'no-reading' && !latestReading) {
+    return (
+      <div id="machine-3d-view-page" className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/90 p-5">
+          <div>
+            <p className="text-xs font-mono text-slate-400">Machines / {selectedMachineId}</p>
+            <h2 className="mt-1 text-xl font-bold text-white">3D Machine View</h2>
+          </div>
+          <select
+            value={selectedMachineId}
+            onChange={(e) => { setSelectedMachineId(e.target.value); onSelectMachine(e.target.value); }}
+            className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs font-bold text-white"
+          >
+            {machines.map((m) => <option key={m.machine_id} value={m.machine_id}>{m.machine_id} — {m.name}</option>)}
+          </select>
+        </div>
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-950/20 p-8 text-center">
+          <Database className="mx-auto mb-3 h-8 w-8 text-amber-400" />
+          <h3 className="text-lg font-semibold text-white">Waiting for telemetry</h3>
+          <p className="mt-2 text-sm text-slate-400">{selectedMachineId} is authorised, but no sensor reading is available yet. No values are being estimated.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div id="machine-3d-view-page" className="space-y-6">

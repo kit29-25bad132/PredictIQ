@@ -217,15 +217,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ machines = [] }) => 
               onChange={(e) => setActiveMachineId(e.target.value)}
               className="bg-transparent text-xs font-mono font-bold text-white focus:outline-none cursor-pointer"
             >
-              {machines.length > 0 ? (
-                machines.map((m) => (
-                  <option key={m.machine_id} value={m.machine_id} className="bg-slate-900 text-white">
-                    {m.machine_id} - {m.name}
-                  </option>
-                ))
-              ) : (
-                <option value="M001" className="bg-slate-900 text-white">M001 - Induction Motor</option>
-              )}
+              {machines.length > 0 ? machines.map((machine) => (
+                <option key={machine.machine_id} value={machine.machine_id} className="bg-slate-900 text-white">
+                  {machine.machine_id} - {machine.name}
+                </option>
+              )) : <option value="" disabled>No authorised assets</option>}
             </select>
           </div>
 

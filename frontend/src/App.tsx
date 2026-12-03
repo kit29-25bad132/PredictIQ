@@ -19,7 +19,7 @@ import MeypporulPage from './pages/MeypporulPage';
 import ManualSensorModal from './components/ManualSensorModal';
 import AddMachineModal from './components/AddMachineModal';
 import { AlarmProvider, useAlarm } from './context/AlarmContext';
-import { SimulationProvider } from './context/SimulationContext';
+import { SimulationProvider, useSimulation } from './context/SimulationContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import RequireAuth from './components/auth/RequireAuth';
 import { WorkspaceInitializingScreen, WorkspaceSelectionScreen, WorkspaceSetupErrorScreen } from './components/auth/AuthScreens';
@@ -61,6 +61,7 @@ const WORKBENCH_TABS: string[] = [
 
 function MainAppContent() {
   const { evaluateFleetTelemetry, isAlarmActive, isAudioMuted, muteAlarm } = useAlarm();
+  const { activeMachineId, setActiveMachineId } = useSimulation();
   const { status, user, signOut, workspace, workspaceLoading, workspaceError, workspaceOptions, retryWorkspace, chooseWorkspace } = useAuth();
 
   // Route State: 'home' | 'workbench'
@@ -254,6 +255,9 @@ function MainAppContent() {
         if (!selectedMachineId && fetchedMachines.length > 0) {
           setSelectedMachineId(fetchedMachines[0].machine_id);
         }
+        if (!activeMachineId || !fetchedMachines.some((machine) => machine.machine_id === activeMachineId)) {
+          setActiveMachineId(fetchedMachines[0].machine_id);
+        }
       }
 
       if (fetchedStats) {
@@ -274,7 +278,7 @@ function MainAppContent() {
         void fleetLoaderRef.current?.();
       }
     }
-  }, [status, selectedMachineId, orgAccessPending, workspaceLoading, workspace]);
+  }, [status, selectedMachineId, activeMachineId, setActiveMachineId, orgAccessPending, workspaceLoading, workspace]);
   fleetLoaderRef.current = loadFleetData;
 
   // Initial Load

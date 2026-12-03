@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { MachineSimulationConfig, DEFAULT_SIMULATION_CONFIG, SimulationMode } from '../types';
 import api from '../services/api';
+import { useAuth } from './AuthContext';
 
 export interface SimulatedTelemetryPoint {
   index: number;
@@ -61,8 +62,9 @@ export interface SimulationContextType {
 const SimulationContext = createContext<SimulationContextType | undefined>(undefined);
 
 export const SimulationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { status, workspace, workspaceLoading } = useAuth();
   const [configs, setConfigs] = useState<Record<string, MachineSimulationConfig>>({});
-  const [activeMachineId, setActiveMachineId] = useState<string>('M001');
+  const [activeMachineId, setActiveMachineId] = useState<string>('');
   const [draftConfig, setDraftConfig] = useState<MachineSimulationConfig>(DEFAULT_SIMULATION_CONFIG);
   const [savedConfig, setSavedConfig] = useState<MachineSimulationConfig>(DEFAULT_SIMULATION_CONFIG);
   const [isLoadingConfig, setIsLoadingConfig] = useState<boolean>(false);
@@ -136,8 +138,18 @@ export const SimulationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, []);
 
   useEffect(() => {
+    if (status !== 'authenticated' || workspaceLoading || !workspace || !activeMachineId) return;
     fetchMachineConfig(activeMachineId);
-  }, [activeMachineId, fetchMachineConfig]);
+  }, [activeMachineId, fetchMachineConfig, status, workspace, workspaceLoading]);
+
+  useEffect(() => {
+    if (status !== 'authenticated' || workspaceLoading || !workspace) {
+      setActiveMachineId('');
+      setConfigs({});
+      setSavedConfig(DEFAULT_SIMULATION_CONFIG);
+      setDraftConfig(DEFAULT_SIMULATION_CONFIG);
+    }
+  }, [status, workspace, workspaceLoading]);
 
   // Check for unsaved changes
   const hasUnsavedChanges = JSON.stringify(draftConfig) !== JSON.stringify(savedConfig);

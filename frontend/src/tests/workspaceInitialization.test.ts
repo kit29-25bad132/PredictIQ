@@ -264,4 +264,22 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
   assert(h.initializer.getState().workspace?.id === 'ws-11', 'Shared request applies the workspace once.');
 }
 
+// 13. A stale selection is discarded after server-authoritative 404 and the
+// current user's memberships are resolved without selecting a tenant blindly.
+{
+  const h = makeHarness('u-stale', async (saved) => {
+    if (saved === 'old-local-org') {
+      const error = new Error('Organization not found or access denied.') as Error & { status?: number };
+      error.status = 404;
+      throw error;
+    }
+    return ws('ws-current', 'Current Workspace');
+  });
+  h.storage.setItem(workspaceStorageKey('u-stale'), 'old-local-org');
+  await h.initializer.sync();
+  assert(h.fetchedWith.join(',') === 'old-local-org,', 'Stale selection is retried without the old tenant hint.');
+  assert(h.storage.getItem(workspaceStorageKey('u-stale')) === 'ws-current', 'Current workspace replaces the stale selection.');
+  assert(h.initializer.getState().workspace?.id === 'ws-current', 'Server-authorised workspace is applied after stale recovery.');
+}
+
 console.log(`ALL ${passed}/${total} WORKSPACE INITIALIZATION TESTS PASSED`);
