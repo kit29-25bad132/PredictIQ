@@ -1,548 +1,359 @@
 # PredictIQ
-## Evidence-Grounded Intelligence for Predictive Maintenance
 
-> **Machines generate signals. PredictIQ turns those signals into evidence technicians can understand and act on.**
+### Evidence-Aware Industrial Intelligence for Predictive Maintenance
 
-PredictIQ is an IoT-based predictive-maintenance platform designed to connect machine telemetry, deterministic condition analysis, and AI-assisted investigation in one workflow.
+> **Machines generate signals. PredictIQ turns them into evidence for better engineering decisions.**
 
-It helps technicians monitor machine behaviour, identify abnormal operating conditions, understand the factors contributing to machine-health changes, and investigate potential maintenance requirements.
+PredictIQ is an IoT-enabled machine monitoring and diagnostic research platform that brings telemetry, condition assessment, explainable analytics, and human-guided investigation into a unified workflow.
 
-By combining an ESP32-S3-based telemetry system, a FastAPI backend, PostgreSQL persistence, a web dashboard, and Google's Gemini AI, PredictIQ aims to bridge the gap between raw industrial sensor data and understandable maintenance decisions.
+Its research intelligence layer, **MEYPPORUL**, explores a fundamental question in predictive maintenance:
 
-**The core principle:** machine measurements and engineering logic establish the evidence. Gemini helps users interact with and understand that evidence.
+**Is the machine behaving abnormally, or is the measurement itself unreliable?**
 
----
+The project combines embedded systems, full-stack engineering, statistical machine learning, and uncertainty-aware decision support. Its long-term objective is to help maintenance teams investigate abnormalities with greater confidence, less unnecessary effort, and stronger evidence traceability.
 
-## Project links
+`IoT` · `Industrial AI` · `Condition Monitoring` · `Sensor Integrity` · `Explainable ML` · `Edge Intelligence`
 
-| Resource | Link |
-|---|---|
-| GitHub repository | [PredictIQ — Source Code](https://github.com/kit29-25bad132/PredictIQ.git) |
-| Live application | [Open PredictIQ](https://predictiq-neon.vercel.app/) |
-| Demo video | [Watch PredictIQ Demo](https://www.youtube.com/watch?v=U7BK0XuoIL8&t=2s) |
-| Developer | Rishi V |
-
-
-
-
-## Use PredictIQ — public demo (no sign-in required)
-
-You can explore the hosted PredictIQ web application directly. **You do not need to create an account, sign in, install anything, or connect hardware to try the public demo.**
-
-<https://predictiq-neon.vercel.app/>
-
-### Quick start
-
-1. Open the [PredictIQ live application](https://predictiq-neon.vercel.app/).
-2. Enter the application through the public demo experience. No login is required.
-3. Explore the machine dashboard and the machine information available in the deployed demo.
-4. Review the available machine readings and health/condition information to understand the machine's operating state.
-5. Open available alerts, prediction outputs, and maintenance information to investigate the evidence behind a machine condition.
-6. Where Gemini assistance is available in the deployed version, use it to ask questions about the machine context shown in the application. Treat its response as assistance, not as a verified diagnosis.
-
-### What can I try?
-
-| Demo area | What to explore |
-|---|---|
-| Machine dashboard | Browse the machines and the information presented for each one |
-| Sensor readings | Review available temperature, vibration, current, and RPM data |
-| Machine health | Understand the condition reported by the implemented analysis |
-| Alerts | Inspect abnormal-condition alerts and their context |
-| Predictions | Review the prototype's rule-based prediction outputs |
-| Maintenance | Explore maintenance records available in the demo |
-| Gemini assistance | Ask for help interpreting available machine information, when enabled |
-
-The exact records and actions visible depend on the currently deployed application and the demo data provisioned on the backend.
-
-### Do I need hardware?
-
-No. Hardware is **not required** to explore the public web demo. The hosted application is the quickest way to understand the user-facing workflow.
-
-If you want to work with the device workflow, the project also supports development and testing with an ESP32-S3 or Wokwi simulation. That setup is optional and is covered in the [Hardware and simulation](#hardware-and-simulation) and [Local development](#local-development) sections below.
-
-### Demo vs. local development
-
-- **Just want to try PredictIQ?** Open the [public demo](https://predictiq-neon.vercel.app/). No sign-in or local setup is required.
-- **Want to develop or run your own instance?** Follow the [Local development](#local-development) instructions. You will need to configure the backend, database, frontend, and any required credentials.
-- **Want to test physical telemetry?** Configure an ESP32-S3 or Wokwi firmware instance with the appropriate backend endpoint and device-ingestion credentials.
-
-The public demo is intended for exploration and demonstration. Do not use it as a safety-critical control system or rely on prototype predictions as a substitute for qualified maintenance decisions.
+**Project status:** Active research and development. Functional software and computational research prototypes; calibrated physical validation and production qualification remain in progress.
 
 ---
 
----
+## Contents
 
-## The problem
+- [Overview](#overview)
+- [Core capabilities](#core-capabilities)
+- [System architecture](#system-architecture)
+- [MEYPPORUL diagnostic intelligence](#meypporul-diagnostic-intelligence)
+- [Research and performance](#research-and-performance)
+- [Technology stack](#technology-stack)
+- [Hardware and simulation](#hardware-and-simulation)
+- [Local development](#local-development)
+- [Security and responsible AI](#security-and-responsible-ai)
+- [Validation and testing](#validation-and-testing)
+- [Development roadmap](#development-roadmap)
+- [Project ownership](#project-ownership)
 
-Industrial machines rarely fail without warning. Their operating conditions can change gradually before a failure occurs.
+## Overview
 
-Examples include:
+Industrial condition monitoring depends on the reliability of the evidence it receives. An abnormal observation can originate from equipment degradation, sensor drift, acquisition errors, changing operating conditions, or a combination of these factors.
 
-- Increasing operating temperature.
-- Abnormal vibration patterns.
-- Changes in electrical current.
-- Unstable rotational speed.
-- Repeated alerts and unexplained machine-health changes.
+Treating every abnormal reading as an equipment fault can create unnecessary maintenance work. Ignoring genuine abnormalities can also delay investigation. PredictIQ addresses this challenge by separating the observation, its interpretation, and the engineering decision.
 
-The challenge is not simply collecting sensor values. It is converting those readings into useful, understandable, and traceable maintenance information.
+The platform follows a structured workflow:
 
-Traditional monitoring workflows can leave technicians with fragmented information:
+**Sense → Validate → Store → Analyse → Investigate → Verify → Review**
 
-- Sensor dashboards show readings without sufficient context.
-- Alerts identify abnormal conditions but may not explain contributing factors.
-- Historical machine information can be difficult to connect with current readings.
-- Technicians must manually interpret multiple signals.
-- AI-generated explanations can be misleading when they are not grounded in actual machine data.
+Three complementary layers support this workflow:
 
-PredictIQ addresses this problem by connecting telemetry ingestion, machine-condition analysis, persistent records, explanations, and technician-facing interaction.
-
-## Our approach
-
-PredictIQ follows a structured workflow:
-
-**Sense → Validate → Store → Analyse → Explain → Investigate → Act**
-
-### 1. Machine telemetry
-
-The system is designed to receive machine readings through an ESP32-S3 device or Wokwi simulation.
-
-The telemetry workflow includes machine parameters such as:
-
-- Temperature
-- Vibration
-- Current
-- RPM
-
-### 2. Deterministic condition analysis
-
-The backend evaluates available machine readings using implemented condition-analysis and rule-based logic.
-
-This is the foundation for machine-health outputs. It keeps the core analysis traceable to the input data and implemented rules.
-
-### 3. Persistent data
-
-PostgreSQL provides persistent storage for telemetry and application records, supporting retrieval and historical investigation.
-
-### 4. Gemini-assisted interaction
-
-Google Gemini is used as the AI model for natural-language assistance within the PredictIQ direction.
-
-Its role is to help users understand available machine context and analysis. It should not replace the deterministic analysis engine or invent sensor measurements.
-
-### 5. Technician decision support
-
-The web application brings machine information and analysis into a single interface so technicians can investigate abnormal behaviour and make informed maintenance decisions.
-
----
-
-## System architecture
-
-### End-to-end workflow
-
-```mermaid
-flowchart TD
-    A["Machine Sensors / Wokwi"] --> B["ESP32-S3 Firmware"]
-    B --> C["Wi-Fi / HTTPS"]
-    C --> D["FastAPI Backend"]
-    D --> E["Payload Validation"]
-    E --> F[("PostgreSQL Database")]
-    F --> G["Deterministic Condition Analysis"]
-    G --> H["Health / Prediction / Explanation"]
-    H --> I["PredictIQ Web Dashboard"]
-    I --> J["Technician Investigation"]
-    J --> K["Gemini AI Assistance"]
-    K --> L["Natural-Language Explanation"]
-```
-
-The architecture separates machine-data processing from AI-assisted interaction.
-
-| Component | Technology | Responsibility |
-|---|---|---|
-| Device layer | ESP32-S3 | Machine telemetry acquisition and transmission |
-| Simulation | Wokwi | Hardware and sensor workflow simulation |
-| Communication | Wi-Fi / HTTPS | Device-to-backend communication |
-| Backend | Python / FastAPI | API services, validation, and application logic |
-| Database | PostgreSQL | Persistent telemetry and application records |
-| Analysis | Deterministic rule-based engine | Machine-condition evaluation |
-| AI assistance | Google Gemini | Natural-language assistance |
-| Frontend | Web application | Machine monitoring and technician interaction |
-| Frontend hosting | Vercel | Public web application |
-
-A successful Wi-Fi connection alone does not prove that telemetry has reached the backend. The complete ingestion path must be verified through API responses and persisted records.
-
----
+| Layer | Role |
+| --- | --- |
+| **PredictIQ monitoring** | Collects telemetry, evaluates machine condition, and presents alerts and maintenance information. |
+| **MEYPPORUL research intelligence** | Investigates joint machine and measurement abnormalities, evaluates uncertainty, and supports evidence-guided verification. |
+| **Gemini assistance** | Provides optional natural-language interpretation of available machine context where configured. It is not the authoritative diagnostic engine. |
 
 ## Core capabilities
 
-PredictIQ's V1 architecture covers the following capabilities:
+| Capability | Scope |
+| --- | --- |
+| Multi-sensor telemetry | ESP32-S3 acquisition workflow and Wokwi simulation for temperature, vibration-related signals, current, and speed. |
+| Data ingestion and persistence | Validated API requests, timestamped readings, and PostgreSQL-backed application records. |
+| Machine condition monitoring | Rule-based health assessment, historical readings, and prototype prediction outputs. |
+| Explainability | Contributing-factor explanations grounded in available readings and implemented analysis. |
+| Alerts and maintenance | Abnormal-condition alerts, acknowledgement and resolution workflows, maintenance records, and technician feedback. |
+| Diagnostic research workspace | Separate normalized-data inference, competing hypotheses, uncertainty handling, evidence submission, and investigation review. |
+| Local inference | Standalone statistical diagnostic model that does not require an external AI inference API. |
+| AI-assisted interpretation | Gemini-based contextual assistance where enabled, distinct from measured evidence and model-generated classifications. |
 
-| Capability | Description |
-|---|---|
-| IoT telemetry ingestion | Receives machine readings from the device/simulator |
-| Device communication | Sends telemetry through Wi-Fi and HTTPS |
-| Payload validation | Validates incoming telemetry |
-| PostgreSQL persistence | Stores machine and application records |
-| Machine health assessment | Evaluates machine condition from available signals |
-| Prototype prediction | Produces deterministic, rule-based prediction outputs |
-| Explainability | Identifies contributing machine-condition factors |
-| Alert management | Supports abnormal-condition alert workflows |
-| Maintenance management | Supports maintenance records and related workflows |
-| Technician feedback | Supports recording observations and outcomes |
-| Web dashboard | Provides a centralized monitoring interface |
-| Gemini assistance | Provides the AI model layer for natural-language assistance |
+Feature availability depends on the repository revision, service configuration, authentication, and model artifacts. Prototype prediction outputs are not validated failure forecasts or Remaining Useful Life (RUL) estimates.
 
-The actual availability of each capability depends on the deployed backend, configuration, and submitted application version.
+## System architecture
 
----
-
-## Machine-condition analysis
-
-PredictIQ uses deterministic, rule-based analysis for its prototype machine-health and prediction workflows.
-
-The purpose is to evaluate available machine signals and identify conditions that may require attention.
-
-### Example operating scenarios
-
-| Scenario | Machine behaviour | Intended system response |
-|---|---|---|
-| Normal | Operating readings within expected conditions | Normal condition |
-| Degradation | One or more abnormal readings | Warning condition and contributing-factor analysis |
-| Critical | Multiple severe abnormal conditions | Critical condition and alert workflow |
-| Insufficient data | Missing or invalid readings | Validation or insufficient-evidence handling |
-
-The actual thresholds and outcomes depend on the implemented engineering rules.
-
-### Prediction limitations
-
-PredictIQ's prototype prediction workflow is deterministic and rule-based.
-
-It should not be interpreted as a scientifically validated failure-prognosis model.
-
-The project does not claim validated Remaining Useful Life (RUL), scientifically established failure probabilities, or validated statistical confidence scores.
-
-Real industrial deployment requires machine-specific baselines, calibrated sensors, labelled operating data, and validation against actual maintenance outcomes.
-
----
-
-## Gemini AI assistance
-
-PredictIQ uses **Google Gemini** as its AI model for natural-language assistance.
-
-The purpose of the AI layer is to make machine information easier to investigate and understand.
-
-The intended interaction model connects AI assistance with the machine context available through the application.
-
-### Design principles
-
-- Machine measurements must originate from telemetry or persisted application records.
-- Deterministic analysis must remain separate from generated explanations.
-- AI-generated interpretation must not be presented as a measured sensor value.
-- Missing or insufficient information should be acknowledged.
-- AI responses must not silently modify authoritative machine-health results.
-- AI assistance must not directly control machinery or bypass safety mechanisms.
-
-Gemini is an assistance layer, not the source of truth for machine measurements.
-
----
-
-## Data and trust boundaries
-
-| Layer | Responsibility | Trust principle |
-|---|---|---|
-| Sensors / simulator | Generate machine readings | Preserve reading origin |
-| ESP32-S3 | Package and transmit telemetry | Transmission must be verified |
-| FastAPI | Validate and process requests | Reject invalid payloads |
-| PostgreSQL | Persist application records | Preserve data traceability |
-| Analysis engine | Evaluate machine condition | Keep outputs reproducible |
-| Gemini | Assist with interpretation | Do not invent machine evidence |
-| Frontend | Present information | Distinguish measured and generated information |
-
----
-
-## Hardware and simulation
-
-PredictIQ's device architecture uses the ESP32-S3.
-
-The Wokwi simulation design includes the following sensor and signal components:
-
-| Component | Purpose |
-|---|---|
-| ESP32-S3 | Main microcontroller |
-| DS18B20 | Temperature measurement |
-| MPU6050 | Vibration-related measurements |
-| ADC input | Current-signal acquisition |
-| Clock / pulse generator | RPM signal simulation |
-
-The firmware workflow also includes Wi-Fi communication, HTTPS transmission, time synchronisation, and device-ingestion authentication.
-
-Wokwi is useful for developing and testing the telemetry workflow before relying on physical hardware.
-
-**Important:** a successful simulation is not equivalent to long-duration testing on industrial equipment.
-
----
-
-## Deployment
-
-The public PredictIQ frontend is available through Vercel.
-
-**Live application:** https://predictiq-neon.vercel.app/
-
-The application architecture uses a FastAPI backend and PostgreSQL database. The public frontend URL alone does not establish that every backend service and hardware-to-cloud workflow is operational.
-
-### Production verification
-
-A complete production verification should establish that:
-
-- The frontend communicates with the intended backend.
-- The backend connects to the intended PostgreSQL database.
-- Database migrations are applied successfully.
-- Device telemetry reaches the backend.
-- Incoming telemetry is persisted.
-- The same records can be retrieved through the API.
-- The dashboard displays backend-backed information.
-- The application continues operating independently of the developer's laptop.
-
-### End-to-end target workflow
-
-```text
-ESP32-S3 / Wokwi
-       |
-       v
-    Wi-Fi
-       |
-       v
-  FastAPI Backend
-       |
-       v
-  PostgreSQL
-       |
-       v
-Condition Analysis
-       |
-       v
- Health / Alerts
-       |
-       v
- Web Dashboard
-       |
-       v
- Gemini Assistance
+```mermaid
+flowchart TD
+    A["Machine sensors / Wokwi"] --> B["ESP32-S3 firmware"]
+    B --> C["Telemetry transport / gateway"]
+    C --> D["FastAPI ingestion and validation"]
+    D --> E[("PostgreSQL")]
+    E --> F["Deterministic condition analysis"]
+    F --> G["Health, alerts and maintenance APIs"]
+    G --> H["PredictIQ web dashboard"]
+    I["Normalized research scenarios"] --> J["MEYPPORUL diagnostic model"]
+    J --> K["Assurance and verification workflow"]
+    K --> L["Engineer review and investigation record"]
+    L --> H
+    H -. "Available machine context" .-> M["Optional Gemini assistance"]
+    M -. "Generated interpretation" .-> H
 ```
 
----
+The monitoring and research paths are intentionally separate. The current live condition engine uses deterministic rules; the research classifier operates on its own normalized input schema. Direct application of the research classifier to arbitrary physical telemetry requires asset-specific training and validation.
+
+### Execution environments
+
+| Environment | Architecture | Scope |
+| --- | --- | --- |
+| Local connected | Local frontend and FastAPI backend with configured PostgreSQL | Monitoring and investigation workflows; network access is required when using hosted database or authentication services. |
+| Hosted monitoring | Vercel frontend, Render backend, Supabase PostgreSQL | Existing cloud architecture; deployment-specific functionality must be verified. |
+| Standalone research | Local Python diagnostic model and browser interface | Independent local inference on supported research scenarios; not the complete authenticated fleet-management platform. |
+
+The browser communicates with the application API rather than directly accessing the database. The long-term deployment direction is an authorized on-premises environment with local inference, local records, controlled access, and versioned updates.
+
+## MEYPPORUL diagnostic intelligence
+
+*மெய்ப்பொருள் காண்பது அறிவு* — wisdom lies in discerning the truth.
+
+MEYPPORUL investigates two complementary dimensions: **machine condition** and **measurement integrity**. Its proposed MEGDA framework (MEYPPORUL Evidence-Gated Diagnostic Assurance) combines contextual evidence, uncertainty estimation, verification, and human review.
+
+```mermaid
+flowchart TD
+    A["Observations + operating context"] --> B["Machine health evidence"]
+    A --> C["Measurement integrity evidence"]
+    B --> D["CEA: competing hypotheses"]
+    C --> D
+    D --> E{"Sufficient evidence?"}
+    E -->|Yes| F["Supported assessment"]
+    E -->|No| G["Abstain / AER: request verification"]
+    F --> H["Engineer review"]
+    G --> H
+    H --> I["Traceable investigation record"]
+```
+
+### Joint diagnostic hypotheses
+
+| Hypothesis | Machine abnormality | Measurement abnormality |
+| --- | --- | --- |
+| H0 | No | No |
+| H1 | No | Yes |
+| H2 | Yes | No |
+| H3 | Yes | Yes |
+
+An unresolved result is an abstention, not an additional trained fault class. Operating context is assessed separately.
+
+### Research mechanisms
+
+- **Contextual Evidence Arbitration (CEA):** compares competing explanations using contextual reference models, statistical features, residuals, and temporal behavior.
+- **Diagnostic assurance:** evaluates confidence and model applicability before supporting a classification. Research candidates include probability calibration and conformal prediction sets.
+- **Active Evidence Resolution (AER):** investigates which additional independent check may help resolve uncertainty, including simulated information-gain and verification-cost trade-offs.
+- **Human review:** retains engineer responsibility for the interpretation of evidence. The current investigation workflow does not automatically convert submitted reference evidence into a confirmed root cause.
+- **Machine Health Passport:** target design for preserving evidence provenance, model versions, reviewed outcomes, and maintenance history across investigations.
+
+The integrated architecture remains a research framework. Candidate algorithms and selected investigation functions have been prototyped; complete physical validation of the framework is outstanding.
+
+## Research and performance
+
+MEYPPORUL is evaluated through controlled computational experiments, baseline comparisons, selective classification, and resource-efficiency studies.
+
+### Preliminary results
+
+| Study | Finding | Evaluation scope |
+| --- | --- | --- |
+| Synthetic diagnostic benchmark | Accepted error reduced from **12.3% to 7.1%**; approximately **42.3% relative reduction** using rounded rates | Conventional vs evidence-enhanced selective Random Forest; coverage 81.4% vs 81.7%. |
+| External hydraulic evaluation | **3.07% accepted error** at **77.7% coverage** | Team-reported grouped holdout: 336 cases derived from recorded UCI pump-condition cycles with artificial measurement corruptions. |
+| Compact ensemble | **75.49% smaller serialized bundle** and **3.45× faster median warm inference** | Separate exploratory synthetic-model study: development-selected 30-tree prefix vs 120 trees, measured on a CPU environment. |
+
+Accepted error is the fraction of accepted classifications that are incorrect. Coverage is the fraction of evaluated cases for which a classification is accepted. Neither is equivalent to overall accuracy.
+
+In the external evaluation, 261 of 336 cases were accepted, eight accepted classifications were incorrect, and 75 cases were deferred. A temporal Random Forest achieved **1.92% accepted error at the same descriptive coverage**, outperforming the full evidence model. This comparison identifies a clear research improvement opportunity.
+
+The compact study measured warm prediction on precomputed features, not full-pipeline latency, microcontroller execution, or energy consumption. Coverage differs between compact and full candidates. The compact candidate is not the deployed diagnostic model.
+
+### Resource and cost efficiency
+
+The research investigates whether selective verification and compact local inference can reduce unnecessary investigation and computation. An exploratory cost model uses:
+
+`J = Ce × Ne + Cv × Nv`
+
+where `Ce` is the cost of an incorrect diagnosis, `Ne` is the number of incorrect accepted diagnoses, `Cv` is the cost of verification, and `Nv` is the number of referrals.
+
+For the same full Random Forest in the reported external evaluation, the forced policy produced 34 incorrect classifications, while the selective policy produced eight incorrect accepted classifications and 75 referrals. Under the simplifying assumption that every referral resolves correctly and error costs are uniform, the selective policy is less costly when `Cv / Ce < 26 / 75` (approximately 34.67%). This is a conditional model, not measured savings or a comparison against the strongest baseline.
+
+### Research boundaries
+
+- Synthetic studies use generated observations from a shared generator family; they do not represent independent physical assets.
+- The external study uses recorded hydraulic data but artificially introduced measurement faults, and its results require independent reproduction.
+- Acceptance coverage decreases under unfamiliar operating conditions.
+- Physical sensor-fault validation, cross-asset generalization, and operational cost savings remain unestablished.
+
+Research reference: Helwig, Pignanelli and Schütze, [Condition Monitoring of Hydraulic Systems, UCI Machine Learning Repository](https://doi.org/10.24432/C5CW21). Dataset use is subject to its published attribution and license requirements.
 
 ## Technology stack
 
-| Layer | Technology |
-|---|---|
-| Embedded hardware | ESP32-S3 |
-| Hardware simulation | Wokwi |
-| Backend language | Python |
-| Backend framework | FastAPI |
-| Database | PostgreSQL |
-| Frontend hosting | Vercel |
-| AI model | Google Gemini |
-| Communication | Wi-Fi / HTTPS |
-| Version control | Git / GitHub |
+| Layer | Technologies |
+| --- | --- |
+| Embedded systems | ESP32-S3, sensor acquisition, Wokwi |
+| Communication | Wi-Fi, HTTP/HTTPS, local gateway, timestamped telemetry |
+| Backend | Python, FastAPI, Uvicorn, SQLAlchemy, Alembic |
+| Frontend | React, TypeScript, Node.js |
+| Persistence | PostgreSQL, Supabase |
+| Authentication | Supabase Auth, JWT-based access controls |
+| Diagnostic research | NumPy, pandas, SciPy, scikit-learn, Ridge regression, Random Forest |
+| Natural-language assistance | Google Gemini (optional) |
+| Hosted infrastructure | Render, Vercel |
+| Version control | Git, GitHub |
 
-Exact dependency versions are defined by the repository's committed dependency manifests.
+Use the committed dependency manifests and lockfiles as the source of truth for supported package versions.
 
----
+## Hardware and simulation
+
+| Component | Function |
+| --- | --- |
+| ESP32-S3 | Telemetry acquisition, timestamping, and transmission |
+| DS18B20 | Temperature signal |
+| MPU6050 | Acceleration-based vibration proxy |
+| Simulated ADC input | Current-related signal |
+| Simulated pulse source | Rotational speed (RPM) |
+
+The firmware workflow includes network connectivity, time synchronization, and authenticated ingestion. Wokwi supports repeatable development and simulated acquisition; it is not equivalent to calibrated industrial instrumentation or physical endurance testing.
 
 ## Local development
 
 ### Prerequisites
 
-- Git
-- Python
-- Node.js
-- PostgreSQL
-- Optional: Docker
-- Optional: Wokwi
+- Git and a supported Python environment
+- Node.js and the frontend package manager
+- PostgreSQL or an authorized hosted PostgreSQL instance
+- Configured authentication and device credentials, as required by the selected environment
+- Optional: VS Code with Wokwi, and an approved MEYPPORUL research model artifact
 
-### Clone the repository
+### 1. Clone and configure
 
 ```bash
 git clone https://github.com/kit29-25bad132/PredictIQ.git
 cd PredictIQ
 ```
 
-### Backend setup
+Create a local `.env` using the repository's environment template or configuration documentation. Configure the intended database, authentication services, allowed origins, and optional AI credentials. Do not copy production secrets into development environments or commit them to Git.
 
-Create a Python virtual environment.
+### 2. Backend setup
 
-**Windows PowerShell**
+**Windows PowerShell — from the repository root:**
 
 ```powershell
 py -m venv .venv
-.\.venv\Scripts\Activate.ps1
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
 ```
 
-**macOS / Linux**
+Use the connected-mode launcher when available in your checkout:
+
+```powershell
+.\scripts\start-local-connected.ps1 -Python .\.venv\Scripts\python.exe -Port 8000
+```
+
+For manual startup, configure the required environment variables first, then run from the repository root:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+```
+
+**macOS / Linux — manual startup:**
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
+python -m pip install -r backend/requirements.txt
+python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Install backend dependencies using the dependency manifest included in the repository.
+The backend uses `backend.app` imports; start it from the repository root rather than the `backend` directory. Verify the configured database schema against the application migration revision. Apply migrations only to the intended, authorized database after appropriate backup and review.
 
-Configure the environment variables required by the backend, including the database connection and any required service credentials.
+### 3. Frontend setup
 
-### Database setup
+Open another terminal:
 
-Start PostgreSQL and configure the database connection.
-
-If Alembic migrations are included in the repository, apply them using:
-
-```bash
-alembic upgrade head
+```powershell
+cd frontend
+npm install
+$env:BACKEND_ORIGIN = "http://127.0.0.1:8000"
+$env:PORT = "3000"
+npm run dev
 ```
 
-### Frontend setup
+Use `npm ci` instead when installing from a valid committed npm lockfile. Configure the frontend authentication settings required by the selected environment.
 
-Navigate to the frontend directory and install dependencies using the package manager and lockfile included in the repository.
+### 4. Optional telemetry gateway
 
-Use the development script declared in the frontend's `package.json`.
+From the repository root, open another PowerShell terminal:
 
-### Device setup
+```powershell
+cd deploy\gateway
+..\..\.venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port 9000
+```
 
-Configure the ESP32-S3 or Wokwi firmware with the appropriate backend endpoint and device-ingestion credentials.
+Configure the gateway destination and device-ingestion credentials before starting telemetry. Follow the firmware configuration in the checkout and start Wokwi through VS Code. A successful Wi-Fi connection is not proof of successful ingestion; check the API response and persisted records.
 
-Verify the complete telemetry path rather than relying only on a successful Wi-Fi connection.
+### 5. Optional MEYPPORUL research configuration
 
----
+Use only an approved model artifact with a verified checksum and a compatible dependency environment. The archived research model was tested with scikit-learn 1.8.0. Configure `MEYPPORUL_MODEL_PATH` to the trusted artifact if required by the checkout, before starting the backend.
 
-## Security and configuration
+Never deserialize untrusted joblib or pickle files. Research binaries and runtime investigation records should remain outside the public repository unless explicitly reviewed and approved for distribution.
 
-Credentials must be stored in server-side environment variables and must never be committed to the public repository.
+### Service checks
 
-Important configuration responsibilities include:
+| Service | Local address / endpoint |
+| --- | --- |
+| Frontend | `http://localhost:3000` |
+| Backend liveness | `http://127.0.0.1:8000/api/health` |
+| Database readiness | `http://127.0.0.1:8000/api/ready` |
+| Telemetry gateway | Port `9000` |
+| Research workspace | `/meypporul` in the configured frontend |
 
-| Configuration | Purpose |
-|---|---|
-| Backend database URL | PostgreSQL connection |
-| Backend application secrets | Secure application configuration |
-| Device credentials | Restrict telemetry ingestion |
-| Gemini API key | Authenticate AI model requests |
-| Frontend API URL | Connect the web application to the backend |
-| CORS configuration | Restrict permitted frontend origins |
+Check both liveness and database readiness. A healthy HTTP process alone does not establish that the full telemetry or investigation workflow is functional.
 
-Never expose database passwords, device credentials, or Gemini API keys in frontend code or public source files.
+## Security and responsible AI
 
-For production hardware, individual revocable device credentials are preferable to a shared fleet-wide secret.
+PredictIQ is designed as advisory decision support, not a safety-critical control system.
 
----
+- Keep database passwords, API keys, device credentials, and application secrets in authorized configuration stores.
+- Enforce server-side authentication, organization-scoped access, and payload validation.
+- Distinguish measured, simulated, manually entered, and generated information.
+- Preserve original evidence and model provenance; never treat generated text as a sensor measurement.
+- Explicitly acknowledge missing evidence and unsupported operating conditions.
+- Do not fabricate failure probabilities, maintenance outcomes, or RUL estimates.
+- Use human review for consequential maintenance decisions and preserve independent safety mechanisms.
 
-## Testing and verification
+The standalone statistical model is designed to operate without an external inference API. The connected application and optional Gemini service have different network and privacy dependencies. A complete isolated deployment requires separate security and operational validation.
 
-PredictIQ should be evaluated through observable system behaviour.
+## Validation and testing
 
-### Machine-condition verification
+Evaluate changes using repeatable tests and observable system behavior:
 
-- [ ] Normal operating readings produce the expected condition.
-- [ ] Abnormal readings change the condition assessment.
-- [ ] Critical readings trigger the expected alert workflow.
-- [ ] Invalid payloads are rejected.
-- [ ] Insufficient data is handled appropriately.
-- [ ] Prediction outputs remain traceable to their inputs and rules.
+```powershell
+# From the repository root, using the configured environment
+.\.venv\Scripts\python.exe -m pytest backend/tests -q
 
-### End-to-end verification
+# From the frontend directory
+cd frontend
+npm run build
+```
 
-- [ ] ESP32-S3 or Wokwi generates telemetry.
-- [ ] Telemetry reaches FastAPI.
-- [ ] Backend validates the payload.
-- [ ] PostgreSQL stores the corresponding record.
-- [ ] The record can be retrieved through the API.
-- [ ] The dashboard displays the corresponding data.
-- [ ] Machine-condition analysis responds to changed readings.
-- [ ] Alerts and explanations correspond to the analysed condition.
-- [ ] Gemini assistance uses the available machine context where configured.
+Run the lint, type-checking, and other test scripts declared in the current package manifests. Use an isolated test database where appropriate.
 
-### Historical audit context
+An end-to-end acceptance check should confirm telemetry generation, authorized ingestion, persistence, API retrieval, dashboard updates, condition assessment, and alert behavior. Research validation should additionally check model identity, input schema, accepted and deferred cases, evidence provenance, and investigation persistence. Historical test results are not a substitute for checks against the current revision.
 
-An earlier project audit recorded 139 automated tests passing and identified the main remaining work as runtime verification, including the complete device-to-API-to-database round trip, Docker execution, cloud deployment, and physical hardware testing.
+## Development roadmap
 
-Those results are historical and should not be treated as current test results without rerunning the checks against the current repository version.
+| Direction | Planned work |
+| --- | --- |
+| Physical validation | Instrument a controlled motor test bench, use calibrated reference sensors, and collect labeled operating and measurement-fault data. |
+| Diagnostic modeling | Compare stronger temporal and contextual baselines, improve measurement integrity assessment, and evaluate under independent operating conditions. |
+| Edge intelligence | Qualify compact models for target devices and benchmark end-to-end latency, memory, energy use, and reliability. |
+| Local infrastructure | Develop isolated on-premises acquisition, inference, persistence, access control, and audit workflows. |
+| Technician feedback | Explore local multilingual speech recognition, structured reporting, readback, correction, and human confirmation. |
+| Maintenance intelligence | Extend evidence-linked maintenance records, role-based alert escalation, historical analytics, and controlled model refinement. |
+| Economic validation | Measure verification burden, technician time, diagnostic risk, and total cost per resolved investigation against strong baselines. |
 
----
+## Project ownership
 
-## Responsible AI and safety
+**Rishi V** — Developer and project lead.
 
-PredictIQ is designed for industrial decision support.
+PredictIQ is an ongoing engineering and applied AI research project focused on trustworthy industrial monitoring, evidence-aware diagnostics, and practical maintenance intelligence.
 
-Incorrect or overconfident AI output can lead to unnecessary maintenance or unsafe decisions. The system therefore separates measured machine evidence from generated interpretation.
+**Repository:** [kit29-25bad132/PredictIQ](https://github.com/kit29-25bad132/PredictIQ)
 
-Its operating principles are:
-
-1. Preserve sensor readings and their source.
-2. Label simulated data as simulated.
-3. Keep deterministic analysis distinguishable from AI-generated text.
-4. Avoid presenting generated interpretations as verified diagnoses.
-5. Disclose missing or insufficient evidence.
-6. Avoid fabricated failure times, RUL, and confidence values.
-7. Never allow AI assistance to bypass machine safety mechanisms.
-8. Keep qualified technicians responsible for maintenance decisions.
-
-PredictIQ is not a certified safety system or an autonomous machine controller.
-
----
-
-## Limitations
-
-- Wokwi simulation does not establish industrial-grade hardware reliability.
-- Rule-based prototype predictions are not equivalent to validated failure-prognosis models.
-- Real-world performance depends on sensor calibration and machine-specific operating conditions.
-- AI-generated explanations can be incorrect and must be checked against available evidence.
-- Physical-device connectivity must be validated independently of simulation.
-- Cloud deployment must be verified through complete backend and database workflows.
-
----
-
-## Roadmap
-
-### Strengthen real-world validation
-
-- Validate telemetry using physical ESP32-S3 hardware.
-- Test with calibrated sensors and real machine operating data.
-- Evaluate condition-analysis rules against labelled scenarios.
-- Improve device identity and credential management.
-- Measure backend reliability and telemetry latency.
-- Evaluate Gemini responses for grounding and correctness.
-- Validate the workflow with maintenance technicians.
-
-### Expand predictive intelligence
-
-- Improve machine-specific operating baselines.
-- Collect labelled maintenance and failure data.
-- Evaluate predictive models against real operating histories.
-- Improve historical trend analysis.
-- Expand fleet-level monitoring and maintenance analytics.
-
----
-
-## Developer
-
-**Rishi V**
-
-PredictIQ is developed as an IoT predictive-maintenance project focused on connecting physical machine telemetry, explainable condition analysis, and AI-assisted investigation.
-
-## Repository
-
-[https://github.com/kit29-25bad132/PredictIQ](https://github.com/kit29-25bad132/PredictIQ)
-
-## Live application
-
-[https://predictiq-neon.vercel.app/](https://predictiq-neon.vercel.app/)
-
-## Demo
-
-[Watch the PredictIQ demonstration](https://www.youtube.com/watch?v=U7BK0XuoIL8&t=2s)
+Use the repository's applicable license and contribution guidelines. Report reproducible issues without including credentials, private telemetry, or sensitive deployment configuration.
 
 ---
 
 <p align="center">
-  <strong>PredictIQ</strong><br/>
-  <em>From machine signals to evidence-grounded decisions.</em><br/>
-  <sub>Understand the machine. Trust the evidence. Improve maintenance decisions.</sub>
+  <strong>PredictIQ · MEYPPORUL</strong><br/>
+  <em>Understand the machine. Question the evidence. Make informed decisions.</em>
 </p>
